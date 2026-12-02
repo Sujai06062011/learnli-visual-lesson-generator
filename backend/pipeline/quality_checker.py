@@ -9,6 +9,10 @@ from pathlib import Path
 
 from schemas.models import CheckResult, LessonContent, ScienceReview, TestReport, VisualSequences
 
+# A label's estimated box is not a reason to throw away an OpenAI picture.
+_SOFT_SVG_CHECKS = ("text inside canvas", "text overlap")
+
+
 class _SvgCollector(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
@@ -20,42 +24,78 @@ class _SvgCollector(HTMLParser):
         self.heights: list[str] = []
         self._capture = False
         self._current: dict | None = None
+        self._origins: list[tuple[float, float]] = [(0.0, 0.0)]
 
     def handle_starttag(self, tag, attrs):
         attributes = {key.lower(): value for key, value in attrs}
-        if tag.lower() in {"script", "foreignobject"}:
-            self.bad.append(tag.lower())
+        tag_name = tag.lower()
+        if tag_name in {"script", "foreignobject"}:
+            self.bad.append(tag_name)
         for key in attributes:
             if key.startswith("on"):
                 self.bad.append(key)
         if "id" in attributes:
             self.ids.append(attributes["id"])
-        if tag.lower() == "svg":
+        dx, dy = _translate(attributes.get("transform", ""))
+        ox, oy = self._origins[-1]
+        if tag_name in {"g", "svg", "a"}:
+            self._origins.append((ox + dx, oy + dy))
+        if tag_name == "svg":
             if "viewbox" in attributes:
                 self.viewboxes.append(attributes["viewbox"])
             if "width" in attributes:
                 self.widths.append(attributes["width"])
             if "height" in attributes:
                 self.heights.append(attributes["height"])
-        if tag.lower() == "text":
+        if tag_name == "text":
+            has_xy = "x" in attributes or "y" in attributes
             self._capture = True
             self._current = {
-                "x": _num(attributes.get("x")),
-                "y": _num(attributes.get("y")),
-                "size": _num(attributes.get("font-size"), 14),
+                "x": (_num(attributes["x"]) if "x" in attributes else 0) + ox + dx,
+                "y": (_num(attributes["y"]) if "y" in attributes else 0) + oy + dy,
+                "size": _font_size(attributes),
                 "anchor": attributes.get("text-anchor", "start"),
                 "text": "",
+                "positioned": has_xy or (ox, oy) != (0.0, 0.0) or bool(attributes.get("transform")),
             }
+        if tag_name == "tspan" and self._current is not None:
+            if "x" in attributes:
+                self._current["x"] = _num(attributes["x"]) + ox
+                self._current["positioned"] = True
+            if "y" in attributes:
+                self._current["y"] = _num(attributes["y"]) + oy
+                self._current["positioned"] = True
 
     def handle_data(self, data):
         if self._capture and self._current is not None:
             self._current["text"] += data
 
     def handle_endtag(self, tag):
-        if tag.lower() == "text" and self._current is not None:
+        tag_name = tag.lower()
+        if tag_name in {"g", "svg", "a"} and len(self._origins) > 1:
+            self._origins.pop()
+        if tag_name == "text" and self._current is not None:
             self.texts.append(self._current)
             self._current = None
             self._capture = False
+
+
+def _fails_job(item: CheckResult) -> bool:
+    return (not item.passed) and not any(item.name.endswith(name) for name in _SOFT_SVG_CHECKS)
+
+
+def _translate(value: str) -> tuple[float, float]:
+    match = re.search(r"translate\(\s*(-?\d+(?:\.\d+)?)(?:[\s,]+(-?\d+(?:\.\d+)?))?\s*\)", value or "")
+    if not match:
+        return 0.0, 0.0
+    return float(match.group(1)), float(match.group(2) or 0)
+
+
+def _font_size(attributes: dict) -> float:
+    if attributes.get("font-size"):
+        return _num(attributes["font-size"], 14)
+    match = re.search(r"font-size\s*:\s*(\d+(?:\.\d+)?)", attributes.get("style", ""))
+    return float(match.group(1)) if match else 14
 
 
 def _num(value: str | None, default: float = 0) -> float:
@@ -132,7 +172,7 @@ def check_static(lesson: LessonContent, visuals: VisualSequences, review: Scienc
             and "Equation Placeholder" not in html.split("window.VISUAL_SEQUENCE_DATA", 1)[0],
         ),
     ]
-    failed = [item for item in content + svg_checks + html_checks if not item.passed]
+    failed = [item for item in content + svg_checks + html_checks if _fails_job(item)]
     return TestReport(
         topic_id=lesson.topic_id,
         status="failed" if failed else "passed",
@@ -166,7 +206,7 @@ def _check_svg(sequence_id: str, svg: str) -> list[CheckResult]:
             detail=", ".join(sorted({item for item in parser.ids if parser.ids.count(item) > 1})),
         ),
     ]
-    boxes = [_text_box(item) for item in parser.texts if item["text"].strip()]
+    boxes = [_text_box(item) if item.get("positioned") else None for item in parser.texts]
     outside = [
         item["text"][:40]
         for item, box in zip(parser.texts, boxes)

@@ -332,6 +332,31 @@ def test_an_embedded_gif_is_sent_back_for_correction():
     assert any("GIF" in problem or "image" in problem for problem in problems)
 
 
+def test_label_placement_does_not_reject_the_picture():
+    from pipeline.svg_generator import _problems
+    from schemas.models import SequenceAnimation
+
+    svg = (
+        '<svg width="680" height="420" viewBox="0 0 680 420">'
+        '<g transform="translate(80, 60)">'
+        '<text font-size="16"><tspan x="12" y="18">PbSO₄</tspan></text>'
+        '<text x="20" y="40">Lead grid packed with PbO₂: cathode</text>'
+        "</g>"
+        "<text>PbSO₄</text>"
+        '<circle id="plate" cx="140" cy="180" r="16"/>'
+        "</svg>"
+    )
+    motion = SequenceAnimation(
+        target="#plate",
+        keyframes=[{"transform": "translate(0px, 0px)"}, {"transform": "translate(40px, 0px)"}],
+    )
+    assert _problems("visual-2-2", svg, [motion]) == []
+    far = '<svg width="680" height="420" viewBox="0 0 680 420"><text x="900" y="40">PbSO₄</text><circle id="plate" cx="80" cy="80" r="8"/></svg>'
+    checks = quality_checker._check_svg("visual-2-2", far)
+    assert any(item.name.endswith("text inside canvas") and not item.passed for item in checks)
+    assert _problems("visual-2-2", far, [motion]) == []
+
+
 def test_an_exercise_question_is_rejected_as_a_heading():
     lesson = _lesson()
     lesson.steps[0].substeps[0].heading = "2.4 Calculate the potential of hydrogen electrode"

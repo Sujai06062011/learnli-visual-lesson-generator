@@ -252,10 +252,15 @@ def _moves(animations: list[SequenceAnimation]) -> bool:
 
 
 def _problems(sequence_id: str, svg: str, animations: list[SequenceAnimation], seen_layouts: list[str] | None = None) -> list[str]:
-    from pipeline.quality_checker import _check_svg
+    from pipeline.quality_checker import _SOFT_SVG_CHECKS, _check_svg
 
     lowered = svg.lower()
-    problems = [item.detail or item.name for item in _check_svg(sequence_id, svg) if not item.passed]
+
+    problems = [
+        item.detail or item.name
+        for item in _check_svg(sequence_id, svg)
+        if not item.passed and not any(item.name.endswith(name) for name in _SOFT_SVG_CHECKS)
+    ]
     if "<svg" not in lowered:
         problems.append("response is not an SVG")
     if 'width="680"' not in svg and "width='680'" not in svg:
