@@ -261,7 +261,7 @@ def test_each_stage_uses_its_configured_model(monkeypatch):
     assert settings.model_for(_family("svg")) == "gpt-6.2-astra"
     assert settings.model_for(_family("svg-correction")) == "gpt-6.2-astra"
     for stage in ("storyboard", "scientific-review", "svg", "svg-correction"):
-        assert settings.reasoning_effort(_family(stage)) == "high"
+        assert settings.reasoning_effort(_family(stage)) == "low"
     assert settings.reasoning_effort(_family("chapter-analysis")) is None
     assert settings.reasoning_effort(_family("lesson-content")) is None
     monkeypatch.setenv("OPENAI_MODEL_SVG", "custom-svg-model")

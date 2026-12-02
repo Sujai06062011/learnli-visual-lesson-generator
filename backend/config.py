@@ -45,7 +45,7 @@ class Settings:
     def reasoning_effort(self, family: str) -> str | None:
         if family not in _REASONING_FAMILIES:
             return None
-        raw = os.environ.get("OPENAI_REASONING_EFFORT", "high").strip().lower()
+        raw = os.environ.get("OPENAI_REASONING_EFFORT", "low").strip().lower()
         if raw in {"", "none", "off"}:
             return None
         return raw

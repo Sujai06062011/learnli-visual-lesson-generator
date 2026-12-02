@@ -22,6 +22,7 @@ logger = logging.getLogger("learnli.openai")
 T = TypeVar("T", bound=BaseModel)
 
 _job: contextvars.ContextVar[dict | None] = contextvars.ContextVar("learnli_openai_job", default=None)
+_effort_override: contextvars.ContextVar[str | None] = contextvars.ContextVar("learnli_effort", default=None)
 
 
 class MissingApiKey(RuntimeError):
@@ -30,6 +31,11 @@ class MissingApiKey(RuntimeError):
 
 def bind_job(job_id: str, workspace: Path) -> None:
     _job.set({"job_id": job_id, "workspace": str(workspace)})
+
+
+def bind_reasoning_effort(effort: str | None) -> None:
+    """Use this effort for later calls on this thread. None follows the environment."""
+    _effort_override.set(effort)
 
 
 def require_api_key() -> str:
@@ -56,7 +62,9 @@ def complete(
     key = require_api_key()
     family = _family(stage)
     model = settings.model_for(family)
-    effort = settings.reasoning_effort(family)
+    effort = _effort_override.get() if _effort_override.get() is not None else settings.reasoning_effort(family)
+    if effort == "":
+        effort = None
     started = time.perf_counter()
     _record(
         stage=stage,

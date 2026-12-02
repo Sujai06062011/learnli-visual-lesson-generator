@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import secrets
 import threading
+import time
 from pathlib import Path
 
 from config import ROOT, settings
@@ -15,7 +16,7 @@ from pipeline import content_generator, html_integrator, pdf_extractor, quality_
 from pipeline.pdf_extractor import PdfRejected
 from pipeline.section_slice import slice_section
 from schemas.models import ChapterAnalysis, ReviewStatus, TopicOutline
-from services.openai_client import bind_job, require_api_key
+from services.openai_client import bind_job, bind_reasoning_effort, require_api_key
 
 _STAGES = [
     ("extract", "Source extraction"),
@@ -47,7 +48,9 @@ For the nickel-cadmium cell, show only the construction and reaction the lesson 
 Each scene needs its own objects and its own movement."""
 
 _lock = threading.Lock()
+_status_lock = threading.Lock()
 _running = False
+_clock = {"job_id": "", "mark": 0.0}
 
 
 class BatteriesBusy(RuntimeError):
@@ -116,8 +119,13 @@ def read_status(job_id: str) -> dict | None:
 
 
 def _execute(job_id: str, pdf_path: Path, output: Path, source_label: str) -> None:
+    stop = threading.Event()
+    ticker = threading.Thread(target=_tick, args=(output, job_id, stop), name=f"batteries-tick-{job_id}", daemon=True)
+    ticker.start()
     try:
         bind_job(job_id, output)
+        # High reasoning on gpt-6.2-astra held the storyboard open until the client gave up.
+        bind_reasoning_effort("low")
         _mark(output, job_id, "running", "extract", source_label)
         extracted = pdf_extractor.extract(pdf_path, output / "extracted")
         section = slice_section(extracted, "2.6")
@@ -157,6 +165,7 @@ def _execute(job_id: str, pdf_path: Path, output: Path, source_label: str) -> No
                 stage["status"] = "failed"
         _write(output, current)
     finally:
+        stop.set()
         _release()
 
 
@@ -316,10 +325,32 @@ def _status(job_id: str, status: str, current: str, completed_visuals: int, sour
 
 
 def _mark(output: Path, job_id: str, status: str, stage: str, source: str, completed_visuals: int = 0, **extra) -> None:
-    _write(output, _status(job_id, status, stage, completed_visuals, source, **extra))
+    _clock["job_id"] = job_id
+    _clock["mark"] = time.time()
+    body = _status(job_id, status, stage, completed_visuals, source, **extra)
+    body["elapsed_seconds"] = 0
+    body["activity"] = "Waiting for the OpenAI response." if status == "running" else ""
+    _write(output, body)
+
+
+def _tick(output: Path, job_id: str, stop: threading.Event) -> None:
+    while not stop.wait(5):
+        with _status_lock:
+            body = read_status(job_id)
+            if not body or body.get("status") != "running" or _clock["job_id"] != job_id:
+                continue
+            elapsed = max(0, int(time.time() - _clock["mark"]))
+            body["elapsed_seconds"] = elapsed
+            body["activity"] = f"Waiting for the OpenAI response. {elapsed}s on this stage."
+            _write_file(output, body)
 
 
 def _write(output: Path, body: dict) -> None:
+    with _status_lock:
+        _write_file(output, body)
+
+
+def _write_file(output: Path, body: dict) -> None:
     output.mkdir(parents=True, exist_ok=True)
     target = output / "status.json"
     temporary = output / "status.json.tmp"
