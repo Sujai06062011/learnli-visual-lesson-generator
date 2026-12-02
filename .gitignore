@@ -14,5 +14,6 @@ tmp/
 dist/
 playwright-report/
 test-results/
+test-output/
 frontend/tsconfig.tsbuildinfo
 *.tsbuildinfo

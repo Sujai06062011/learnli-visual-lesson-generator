@@ -23,8 +23,10 @@ Use only the supplied lesson and topic extract. Do not invent a voltage, a colou
 Fill visual.family with a short unique scene name for this substep. Python does not draw from that name."""
 
 
-def generate(topic: TopicOutline, lesson: LessonContent) -> Storyboard:
+def generate(topic: TopicOutline, lesson: LessonContent, guidance: str = "") -> Storyboard:
     payload = json.dumps({"topic": topic.model_dump(), "lesson": lesson.model_dump()}, ensure_ascii=True)[:80000]
+    if guidance.strip():
+        payload = guidance.strip() + "\n\n" + payload
     story = complete("storyboard", Storyboard, _INSTRUCTIONS, payload, topic=topic.title)
     story.topic_id = topic.id
     story.title = topic.title

@@ -31,8 +31,10 @@ _QUESTION_HEADING = re.compile(
 )
 
 
-def generate(topic: TopicOutline, analysis: ChapterAnalysis) -> LessonContent:
+def generate(topic: TopicOutline, analysis: ChapterAnalysis, guidance: str = "") -> LessonContent:
     payload = _payload(topic, analysis)
+    if guidance.strip():
+        payload = guidance.strip() + "\n\n" + payload
     lesson = complete("lesson-content", LessonContent, _INSTRUCTIONS, payload, topic=topic.title)
     lesson.topic_id = topic.id
     lesson.title = topic.title

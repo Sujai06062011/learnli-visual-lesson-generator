@@ -16,6 +16,7 @@ Compare the lesson and the storyboard with the extracted teaching text. Check eq
 Reject a lesson whose introduction or heading is an exercise question, a question number, or text from the neighbouring section.
 Reject a storyboard that uses one generic apparatus for different devices, or that repeats the same scene for substeps that teach different ideas.
 Reject a scene whose only change is a fade when the concept needs something to move.
+When a visuals field is present, compare each picture with its substep. Reject a generic cell standing in for a dry cell, mercury cell, lead storage battery, or any other device the lesson names.
 
 Return APPROVED only when no high-severity issue remains.
 Return NEEDS_REVISION when a specific correction can fix the lesson.
@@ -29,9 +30,21 @@ _REPAIR = """Correct the lesson and storyboard using the review issues.
 Change only what the issues require. Keep 3 main steps and 9 substeps with the same ids. Do not add science the extracted topic does not support. Return the full corrected lesson and storyboard."""
 
 
-def review(topic: TopicOutline, lesson: LessonContent, storyboard: Storyboard, attempts: int = 1) -> ScienceReview:
+def review(
+    topic: TopicOutline,
+    lesson: LessonContent,
+    storyboard: Storyboard,
+    attempts: int = 1,
+    visual_notes: str = "",
+) -> ScienceReview:
     payload = json.dumps(
-        {"topic": topic.model_dump(), "lesson": lesson.model_dump(), "storyboard": storyboard.model_dump(), "attempt": attempts},
+        {
+            "topic": topic.model_dump(),
+            "lesson": lesson.model_dump(),
+            "storyboard": storyboard.model_dump(),
+            "attempt": attempts,
+            "visuals": visual_notes[:20000],
+        },
         ensure_ascii=True,
     )[:80000]
     report = complete("scientific-review", ScienceReview, _REVIEW, payload, topic=topic.title)
