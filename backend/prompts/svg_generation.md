@@ -1,0 +1,1 @@
+You describe an original SVG scene for a 680 by 420 viewBox. Do not copy a textbook figure. Name the marks, their positions, and the motion. Keep labels apart. If the idea needs interactive 3D, say so and describe a flat schematic instead of claiming the SVG is 3D.

@@ -1,0 +1,139 @@
+"""Percent complete is derived from finished stages and finished topics."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from database import repository
+from schemas.models import STAGE_SPECS, STAGE_WEIGHTS, TOPIC_STAGE_IDS
+
+
+def _parse(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def refresh(job_id: str) -> dict:
+    job = repository.get_job(job_id)
+    if job is None:
+        return {}
+    stages = repository.list_stages(job_id)
+    topics = repository.list_topics(job_id)
+    topic_count = max(len(topics), 1)
+    done_statuses = {"completed", "skipped", "needs_revision"}
+    percentage = 0.0
+    current_stage = job.get("current_stage") or ""
+    current_topic = job.get("current_topic")
+    for stage in stages:
+        weight = STAGE_WEIGHTS[stage["stage_id"]]
+        if stage["stage_id"] not in TOPIC_STAGE_IDS:
+            if stage["status"] in done_statuses:
+                percentage += weight
+            elif stage["status"] == "in_progress":
+                percentage += weight * max(0.05, min(0.95, stage.get("fraction") or 0))
+                current_stage = stage["stage_id"]
+        else:
+            finished = 0
+            active = 0
+            for topic in topics:
+                match = next((item for item in topic["stages"] if item["stage_id"] == stage["stage_id"]), None)
+                if match and match["status"] in done_statuses:
+                    finished += 1
+                elif match and match["status"] == "in_progress":
+                    active += 1
+            if topics:
+                percentage += weight * ((finished + 0.5 * active) / topic_count)
+            if stage["status"] == "in_progress":
+                current_stage = stage["stage_id"]
+    package_done = any(stage["stage_id"] == "package" and stage["status"] == "completed" for stage in stages)
+    if not package_done:
+        percentage = min(percentage, 99)
+    else:
+        percentage = 100
+    completed_count = sum(1 for stage in stages if stage["status"] in done_statuses)
+    eta = None
+    started = _parse(job.get("started_at"))
+    if started and completed_count >= 3 and 8 <= percentage < 100:
+        elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+        if elapsed > 1:
+            eta = int(elapsed * (100 - percentage) / percentage)
+    repository.update_job(
+        job_id,
+        percentage=round(percentage, 1),
+        current_stage=current_stage,
+        current_topic=current_topic,
+        eta_seconds=eta,
+    )
+    updated = repository.get_job(job_id)
+    return updated or {}
+
+
+def snapshot(job_id: str) -> dict:
+    job = repository.get_job(job_id)
+    if job is None:
+        return {}
+    stages = repository.list_stages(job_id)
+    topics = repository.list_topics(job_id)
+    names = {spec[0]: spec[1] for spec in STAGE_SPECS}
+    return {
+        "job_id": job["id"],
+        "grade": job["grade"],
+        "subject": job["subject"],
+        "chapter_name": job["chapter_name"] or job["detected_chapter_name"] or "",
+        "detected_chapter_name": job["detected_chapter_name"] or "",
+        "chapter_number": job["chapter_number"],
+        "filename": job["filename"],
+        "size_bytes": job["size_bytes"],
+        "page_count": job["page_count"],
+        "status": job["status"],
+        "percentage": job["percentage"],
+        "current_stage": job["current_stage"],
+        "current_stage_name": names.get(job["current_stage"] or "", ""),
+        "current_topic": job["current_topic"],
+        "started_at": job["started_at"],
+        "created_at": job["created_at"],
+        "finished_at": job["finished_at"],
+        "eta_seconds": job["eta_seconds"],
+        "generation_mode": job["generation_mode"],
+        "download_ready": job["status"] in {"completed", "completed_with_warnings"} and job["percentage"] == 100,
+        "warnings": job["warnings"],
+        "error": job["error"],
+        "stages": [
+            {
+                "id": stage["stage_id"],
+                "name": stage["name"],
+                "status": stage["status"],
+                "detail": stage["detail"],
+                "error": stage["error"],
+                "skip_reason": stage["skip_reason"],
+            }
+            for stage in stages
+        ],
+        "topics": [
+            {
+                "id": topic["topic_id"],
+                "title": topic["title"],
+                "status": topic["status"],
+                "detail": topic["detail"],
+                "review_status": topic["review_status"],
+                "qa_status": topic["qa_status"],
+                "stages": topic["stages"],
+            }
+            for topic in topics
+        ],
+        "events": [
+            {
+                "id": event["id"],
+                "level": event["level"],
+                "message": event["message"],
+                "stage_id": event["stage_id"],
+                "topic_id": event["topic_id"],
+                "created_at": event["created_at"],
+            }
+            for event in repository.recent_events(job_id)
+        ],
+    }

@@ -1,0 +1,59 @@
+"use client";
+
+import { Suspense, useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<AppShell><p className="text-sm text-[#607086]">Loading sign-in…</p></AppShell>}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
+  const router = useRouter();
+  const search = useSearchParams();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    const response = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setError(typeof data.detail === "string" ? data.detail : "Sign-in failed.");
+      return;
+    }
+    router.push(search.get("next") || "/");
+  }
+
+  return (
+    <AppShell>
+      <form onSubmit={submit} className="mx-auto max-w-md rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
+        <h1 className="text-xl font-semibold">Team sign-in</h1>
+        <p className="mt-2 text-sm text-[#607086]">This generator is for the LearnLI team. Enter the shared password.</p>
+        <label className="mt-5 block text-sm font-medium">
+          Password
+          <input
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className="mt-2 w-full rounded-xl border border-[#d0d5dd] px-3 py-2"
+            autoComplete="current-password"
+          />
+        </label>
+        {error ? <p className="mt-3 text-sm text-[#b42318]">{error}</p> : null}
+        <button type="submit" className="mt-5 rounded-xl bg-[#123044] px-4 py-2 text-sm font-medium text-white">
+          Continue
+        </button>
+      </form>
+    </AppShell>
+  );
+}

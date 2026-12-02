@@ -1,0 +1,58 @@
+import type { Health, Job, Summary } from "@/types/job";
+
+async function parse<T>(response: Response): Promise<T> {
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : "The request failed.";
+    throw new Error(detail);
+  }
+  return data as T;
+}
+
+export function getHealth() {
+  return fetch("/api/health", { cache: "no-store" }).then((response) => parse<Health>(response));
+}
+
+export function createJob(form: FormData) {
+  return fetch("/api/jobs", { method: "POST", body: form }).then((response) => parse<Job>(response));
+}
+
+export function updateChapter(jobId: string, chapterName: string) {
+  return fetch(`/api/jobs/${jobId}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chapter_name: chapterName }),
+  }).then((response) => parse<Job>(response));
+}
+
+export function startJob(jobId: string) {
+  return fetch(`/api/jobs/${jobId}/start`, { method: "POST" }).then((response) => parse<Job>(response));
+}
+
+export function getJob(jobId: string) {
+  return fetch(`/api/jobs/${jobId}`, { cache: "no-store" }).then((response) => parse<Job>(response));
+}
+
+export function getSummary(jobId: string) {
+  return fetch(`/api/jobs/${jobId}/summary`, { cache: "no-store" }).then((response) => parse<Summary>(response));
+}
+
+export function retryJob(jobId: string) {
+  return fetch(`/api/jobs/${jobId}/retry`, { method: "POST" }).then((response) => parse<Job>(response));
+}
+
+export function cancelJob(jobId: string) {
+  return fetch(`/api/jobs/${jobId}/cancel`, { method: "POST" }).then((response) => parse<Job>(response));
+}
+
+export function topicDownloadUrl(jobId: string, topicId: string) {
+  return `/api/jobs/${jobId}/topics/${topicId}/download`;
+}
+
+export function chapterDownloadUrl(jobId: string) {
+  return `/api/jobs/${jobId}/download`;
+}
+
+export function previewUrl(jobId: string, topicId: string) {
+  return `/api/jobs/${jobId}/preview/${topicId}`;
+}

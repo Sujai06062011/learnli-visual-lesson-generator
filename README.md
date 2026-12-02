@@ -1,0 +1,52 @@
+# LearnLI Visual Generator
+
+Internal tool that turns a CBSE Grade 11 or 12 Physics or Chemistry chapter PDF into a visual-learning package. Each numbered section becomes one lesson: three main steps, three substeps each, an extracted equation panel, and original animated SVGs inside the supplied LearnLI template.
+
+The chapter title and the topic list come from the PDF. Nothing in the generator is hard-coded to Electrochemistry.
+
+## Run it locally
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r backend/requirements.txt
+cp .env.example .env
+npm --prefix frontend install
+npm run dev
+```
+
+Open the app on port 3847. The Next.js server starts the FastAPI pipeline on port 8765 if it is not already running.
+
+Without `OPENAI_API_KEY` and `TEAM_ACCESS_PASSWORD`, lessons are assembled from sentences and equations extracted from the PDF. Model rewriting of explanations turns on only when both values are set. Equations are never replaced by the model. A restart drops an unfinished job; it is not resumed.
+
+## What a finished job contains
+
+```
+LearnLI Visual Learning/Grade 12/Chemistry/Chapter 02 - Electrochemistry/
+  chapter-analysis.json
+  Visual Learning/{Topic}/
+    lesson.html
+    content.json
+    storyboard.json
+    visual-sequences.json
+    science-review.json
+    test-report.json
+    screenshots/
+```
+
+The chapter ZIP is ready only when the progress bar reaches 100%.
+
+## Template
+
+`templates/template_og_equations_adaptive_layout.html` is the runtime. The generator replaces only `window.TOPIC_DICTIONARY` and `window.VISUAL_SEQUENCE_DATA`. The template file itself is not edited. Each main visual is an SVG with `viewBox="0 0 680 420"` and `visualZoom: 1`, so the template’s default crop does not cut the artwork. Motion uses the Web Animations API entries in `animations`, because the template rewrites CSS selectors and would break `@keyframes`.
+
+`reference/02_Sources_and_Nature_of_Electromagnetic_Waves.html` is a finished lesson to compare against. It is not copied into generated output.
+
+`sample-input/lech102.pdf` is the NCERT Class 12 Chemistry chapter used to exercise the pipeline.
+
+## Deploy
+
+The Next.js app can run on Vercel and the API on Railway. Set `BACKEND_URL` on the frontend and the same `INTERNAL_API_TOKEN` on both. `railway.toml` starts the API. This repository can also run as one process: `next start` launches the API beside it when `BACKEND_URL` is left at the local default and `VERCEL` is unset.
+
+If the app is reachable by anyone, set `TEAM_ACCESS_PASSWORD`. Choose a private or team audience for a hosted copy. A public copy without that password still refuses model calls, and the API refuses non-loopback clients unless the internal token matches.
+
+Browser checks need Playwright Chromium. If it is missing, that stage is skipped and the reason is stored on the job. The package can still be downloaded.

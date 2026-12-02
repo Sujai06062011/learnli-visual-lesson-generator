@@ -1,0 +1,86 @@
+export type StageStatus =
+  | "pending"
+  | "in_progress"
+  | "completed"
+  | "failed"
+  | "needs_revision"
+  | "skipped";
+
+export type Stage = {
+  id: string;
+  name: string;
+  status: StageStatus;
+  detail: string;
+  error: string;
+  skip_reason: string;
+};
+
+export type TopicStage = { stage_id: string; status: StageStatus; detail: string };
+
+export type TopicProgress = {
+  id: string;
+  title: string;
+  status: StageStatus;
+  detail: string;
+  review_status: string;
+  qa_status: string;
+  stages: TopicStage[];
+};
+
+export type JobEvent = {
+  id: number;
+  level: string;
+  message: string;
+  stage_id: string | null;
+  topic_id: string | null;
+  created_at: string;
+};
+
+export type Job = {
+  job_id: string;
+  grade: string;
+  subject: string;
+  chapter_name: string;
+  detected_chapter_name: string;
+  chapter_number: number | null;
+  filename: string;
+  size_bytes: number;
+  page_count: number;
+  status: string;
+  percentage: number;
+  current_stage: string;
+  current_stage_name: string;
+  current_topic: string | null;
+  started_at: string | null;
+  created_at: string;
+  finished_at: string | null;
+  eta_seconds: number | null;
+  generation_mode: string;
+  download_ready: boolean;
+  warnings: { message: string; severity: string }[];
+  error: string | null;
+  stages: Stage[];
+  topics: TopicProgress[];
+  events: JobEvent[];
+};
+
+export type Summary = {
+  chapter_title: string;
+  grade: string;
+  subject: string;
+  objectives: string[];
+  topic_count: number;
+  lesson_count: number;
+  review: { approved: number; human_review: number; needs_revision: number };
+  qa: { passed: number; failed: number };
+  warnings: string[];
+  topics: { id: string; title: string; pages: number[]; review_status: string; qa_status: string }[];
+  download_ready: boolean;
+};
+
+export type Health = {
+  status: string;
+  generation_mode: string;
+  active_job_id: string | null;
+  retention_hours: number;
+};

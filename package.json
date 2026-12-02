@@ -1,0 +1,10 @@
+{
+  "name": "learnli-visual-generator",
+  "private": true,
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "python3 -m pip install --user -r backend/requirements.txt; npm --prefix frontend install && npm --prefix frontend run build",
+    "start": "npm --prefix frontend start",
+    "test": "PYTHONPATH=backend python3 -m pytest tests -q"
+  }
+}
