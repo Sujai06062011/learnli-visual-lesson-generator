@@ -21,7 +21,7 @@ from pipeline import (
 )
 from schemas.models import ReviewStatus, TestReport
 from services.openai_client import bind_job, require_api_key
-from services.progress_manager import refresh
+from services.progress_manager import combined_stage_status, refresh
 
 logger = logging.getLogger("learnli.pipeline")
 
@@ -186,20 +186,6 @@ def _restore_topic(job_id: str, topic) -> None:
     repository.update_topic(job_id, topic.id, status="completed", detail="Kept from the earlier run")
 
 
-def _combined_stage_status(statuses: list[str]) -> str:
-    """A topic that has not started does not make the column look like it is running."""
-    if any(item == "failed" for item in statuses):
-        return "failed"
-    if any(item == "in_progress" for item in statuses):
-        return "in_progress"
-    started = [item for item in statuses if item != "pending"]
-    if not started:
-        return "pending"
-    if all(item in {"completed", "skipped", "needs_revision"} for item in started):
-        return "needs_revision" if "needs_revision" in started else "completed"
-    return "pending"
-
-
 def _sync_topic_stages(job_id: str) -> None:
     topics = repository.list_topics(job_id)
     for stage in TOPIC_ORDER:
@@ -207,7 +193,7 @@ def _sync_topic_stages(job_id: str) -> None:
         for topic in topics:
             match = next((row for row in topic["stages"] if row["stage_id"] == stage), None)
             statuses.append(match["status"] if match else "pending")
-        parent = _combined_stage_status(statuses)
+        parent = combined_stage_status(statuses)
         if parent != "pending":
             repository.set_stage(job_id, stage, parent, "Finished for the topics that have run", fraction=1)
     refresh(job_id)
@@ -387,7 +373,7 @@ def _topic_stage(job_id: str, topic, stage: str, status: str, detail: str) -> No
     for item in topics:
         match = next((row for row in item["stages"] if row["stage_id"] == stage), None)
         statuses.append(match["status"] if match else "pending")
-    parent = _combined_stage_status(statuses)
+    parent = combined_stage_status(statuses)
     repository.set_stage(job_id, stage, parent, detail)
     repository.update_job(job_id, current_stage=stage, current_topic=topic.title)
     refresh(job_id)

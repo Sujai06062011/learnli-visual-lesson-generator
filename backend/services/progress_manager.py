@@ -10,6 +10,32 @@ from pipeline.usage import summarize
 from schemas.models import STAGE_SPECS, STAGE_WEIGHTS, TOPIC_STAGE_IDS
 
 
+def combined_stage_status(statuses: list[str]) -> str:
+    """A topic that has not started does not make the column look like it is running."""
+    if any(item == "failed" for item in statuses):
+        return "failed"
+    if any(item == "in_progress" for item in statuses):
+        return "in_progress"
+    started = [item for item in statuses if item != "pending"]
+    if not started:
+        return "pending"
+    if all(item in {"completed", "skipped", "needs_revision"} for item in started):
+        return "needs_revision" if "needs_revision" in started else "completed"
+    return "pending"
+
+
+def _shown_stage_status(stage: dict, topics: list[dict]) -> str:
+    if stage["stage_id"] not in TOPIC_STAGE_IDS:
+        return stage["status"]
+    per_topic = []
+    for topic in topics:
+        match = next((row for row in topic["stages"] if row["stage_id"] == stage["stage_id"]), None)
+        per_topic.append(match["status"] if match else "pending")
+    if not any(item != "pending" for item in per_topic):
+        return stage["status"]
+    return combined_stage_status(per_topic)
+
+
 def _parse(value: str | None) -> datetime | None:
     if not value:
         return None
@@ -110,7 +136,7 @@ def snapshot(job_id: str) -> dict:
             {
                 "id": stage["stage_id"],
                 "name": stage["name"],
-                "status": stage["status"],
+                "status": _shown_stage_status(stage, topics),
                 "detail": stage["detail"],
                 "error": stage["error"],
                 "skip_reason": stage["skip_reason"],
