@@ -227,6 +227,19 @@ def test_a_rejected_svg_is_sent_back_and_not_drawn_locally(monkeypatch):
     assert "Salt bridge" not in visuals.mainSteps[0][0].html
 
 
+def test_a_picture_that_stays_imperfect_does_not_stop_the_topic(monkeypatch):
+    def fake_complete(stage, schema, instructions, user_text, topic="", substep="", timeout=None):
+        if stage == "svg-symbols":
+            return SymbolSvgSet(symbols=[])
+        return SvgPicture(svg="<svg></svg>", motions=[])
+
+    monkeypatch.setattr("pipeline.svg_generator.complete", fake_complete)
+    visuals = svg_generator.generate(_story(), [])
+    assert len([item for group in visuals.mainSteps for item in group]) == 9
+    assert visuals.notes
+    assert any("2.1" in note for note in visuals.notes)
+
+
 def test_the_nine_pictures_are_requested_together(monkeypatch):
     def fake_complete(stage, schema, instructions, user_text, topic="", substep="", timeout=None):
         time.sleep(0.2)

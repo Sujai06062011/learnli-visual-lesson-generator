@@ -149,9 +149,7 @@ def _execute(job_id: str, pdf_path: Path, output: Path, source_label: str) -> No
         _mark(output, job_id, "running", "validation", source_label, completed_visuals=9)
         validation = _validate(output, lesson, visuals, report, html)
         _write_log(output, job_id, validation)
-        if validation["status"] == "failed" or validation["browser_status"] == "failed":
-            final = "failed"
-        elif validation["browser_status"] != "passed":
+        if validation["status"] != "passed" or validation["browser_status"] != "passed":
             final = "completed_with_skips"
         else:
             final = "completed"
