@@ -8,6 +8,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_PATH = ROOT / "templates" / "template_og_equations_adaptive_layout.html"
 
+# Defaults live here so pipeline modules never name a model.
+_MODEL_ENV = {
+    "analysis": ("OPENAI_MODEL_ANALYSIS", "gpt-6.2-sol"),
+    "content": ("OPENAI_MODEL_CONTENT", "gpt-6.2-sol"),
+    "storyboard": ("OPENAI_MODEL_STORYBOARD", "gpt-6.2-astra"),
+    "science_review": ("OPENAI_MODEL_SCIENCE_REVIEW", "gpt-6.2-astra"),
+    "svg": ("OPENAI_MODEL_SVG", "gpt-6.2-astra"),
+}
+_REASONING_FAMILIES = {"storyboard", "science_review", "svg"}
+
 
 def _int(name: str, default: int) -> int:
     raw = os.environ.get(name, "").strip()
@@ -28,9 +38,17 @@ class Settings:
     def openai_api_key(self) -> str:
         return os.environ.get("OPENAI_API_KEY", "").strip()
 
-    @property
-    def openai_model(self) -> str:
-        return os.environ.get("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
+    def model_for(self, family: str) -> str:
+        env_name, default = _MODEL_ENV[family]
+        return os.environ.get(env_name, "").strip() or default
+
+    def reasoning_effort(self, family: str) -> str | None:
+        if family not in _REASONING_FAMILIES:
+            return None
+        raw = os.environ.get("OPENAI_REASONING_EFFORT", "high").strip().lower()
+        if raw in {"", "none", "off"}:
+            return None
+        return raw
 
     @property
     def team_access_password(self) -> str:

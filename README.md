@@ -18,6 +18,8 @@ Open the app on port 3847. The Next.js server starts the FastAPI pipeline on por
 
 Generation calls the OpenAI API for the chapter analysis, the topics, each lesson, each storyboard, the scientific review, and every SVG. Set `OPENAI_API_KEY` in `.env` before you click Generate. If the key is missing, the job stops with an error. It does not draw a local substitute. Equations still have to match the extracted chapter. A restart drops an unfinished job; it is not resumed.
 
+Chapter analysis and lesson content use `OPENAI_MODEL_ANALYSIS` and `OPENAI_MODEL_CONTENT` (default `gpt-6.2-sol`). Storyboards, scientific review, and SVG generation use `OPENAI_MODEL_STORYBOARD`, `OPENAI_MODEL_SCIENCE_REVIEW`, and `OPENAI_MODEL_SVG` (default `gpt-6.2-astra`) with `OPENAI_REASONING_EFFORT=high` when that model accepts a reasoning effort. Each of the nine substeps is a separate animated SVG, 680 by 420. A GIF or embedded image is rejected and sent back for correction.
+
 ## What a finished job contains
 
 ```

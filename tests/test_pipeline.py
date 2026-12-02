@@ -175,9 +175,11 @@ def test_lesson_storyboard_review_and_svgs_call_the_client(monkeypatch, tmp_path
 
 def test_a_rejected_svg_is_sent_back_and_not_drawn_locally(monkeypatch):
     seen: list[str] = []
+    stages: list[str] = []
 
     def fake_complete(stage, schema, instructions, user_text, topic="", substep="", timeout=None):
         seen.append(user_text)
+        stages.append(stage)
         if stage == "svg-symbols":
             return SymbolSvgSet(symbols=[])
         if "validation_errors" not in user_text:
@@ -191,6 +193,8 @@ def test_a_rejected_svg_is_sent_back_and_not_drawn_locally(monkeypatch):
     visuals = svg_generator.generate(_story(), [])
     assert len(visuals.mainSteps[0]) == 3
     assert any("validation_errors" in text for text in seen)
+    assert stages.count("svg") == 9
+    assert stages.count("svg-correction") == 9
     assert "Salt bridge" not in visuals.mainSteps[0][0].html
 
 
@@ -206,6 +210,81 @@ def test_approval_with_a_high_issue_is_not_accepted(monkeypatch):
     topic = TopicOutline(id="conductivity", title="Conductivity of Solutions", source_paragraphs=["Ions move."])
     report = science_reviewer.review(topic, _lesson(), _story())
     assert report.status == ReviewStatus.needs_revision
+
+
+def test_each_stage_uses_its_configured_model(monkeypatch):
+    for name in (
+        "OPENAI_MODEL_ANALYSIS",
+        "OPENAI_MODEL_CONTENT",
+        "OPENAI_MODEL_STORYBOARD",
+        "OPENAI_MODEL_SCIENCE_REVIEW",
+        "OPENAI_MODEL_SVG",
+        "OPENAI_REASONING_EFFORT",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    from config import settings
+    from services.openai_client import _family
+
+    assert settings.model_for(_family("chapter-analysis")) == "gpt-6.2-sol"
+    assert settings.model_for(_family("lesson-content")) == "gpt-6.2-sol"
+    assert settings.model_for(_family("lesson-content-correction")) == "gpt-6.2-sol"
+    assert settings.model_for(_family("storyboard")) == "gpt-6.2-astra"
+    assert settings.model_for(_family("storyboard-correction")) == "gpt-6.2-astra"
+    assert settings.model_for(_family("scientific-review")) == "gpt-6.2-astra"
+    assert settings.model_for(_family("scientific-repair")) == "gpt-6.2-astra"
+    assert settings.model_for(_family("svg")) == "gpt-6.2-astra"
+    assert settings.model_for(_family("svg-correction")) == "gpt-6.2-astra"
+    for stage in ("storyboard", "scientific-review", "svg", "svg-correction"):
+        assert settings.reasoning_effort(_family(stage)) == "high"
+    assert settings.reasoning_effort(_family("chapter-analysis")) is None
+    assert settings.reasoning_effort(_family("lesson-content")) is None
+    monkeypatch.setenv("OPENAI_MODEL_SVG", "custom-svg-model")
+    assert settings.model_for("svg") == "custom-svg-model"
+
+
+def test_reasoning_is_sent_only_for_the_astra_stages(monkeypatch):
+    import openai
+
+    captured: list[dict] = []
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            pass
+
+        @property
+        def responses(self):
+            return self
+
+        def parse(self, **kwargs):
+            captured.append(kwargs)
+
+            class Response:
+                output_parsed = ChapterAI(chapter_title="Sample", topics=[TopicAI(title="Ions", source_paragraphs=["Ions move."])])
+                usage = None
+
+            return Response()
+
+    monkeypatch.setattr(openai, "OpenAI", FakeClient)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-value")
+    from services.openai_client import _parse
+
+    _parse("sk-test-value", "gpt-6.2-astra", ChapterAI, "draw", "scene", None, "high")
+    _parse("sk-test-value", "gpt-6.2-sol", ChapterAI, "analyse", "pages", None, None)
+    assert captured[0]["reasoning"] == {"effort": "high"}
+    assert "temperature" not in captured[0]
+    assert captured[1]["temperature"] == 0.2
+    assert "reasoning" not in captured[1]
+    assert "sk-test-value" not in json.dumps({key: value for key, value in captured[0].items() if key != "text_format"})
+
+
+def test_an_embedded_gif_is_sent_back_for_correction():
+    from pipeline.svg_generator import _problems
+
+    from schemas.models import SequenceAnimation
+
+    svg = '<svg width="680" height="420" viewBox="0 0 680 420"><image href="cell.gif"/></svg>'
+    problems = _problems("visual-1-1", svg, [SequenceAnimation(target="#ion", keyframes=[{"opacity": "0"}, {"opacity": "1"}])])
+    assert any("GIF" in problem or "image" in problem for problem in problems)
 
 
 def test_missing_api_key_is_an_error(monkeypatch):

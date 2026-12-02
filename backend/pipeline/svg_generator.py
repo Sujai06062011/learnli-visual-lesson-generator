@@ -11,26 +11,25 @@ from schemas.models import SequenceAnimation, SymbolHelp, SymbolVisual, VisualSe
 from schemas.openai_models import SvgPicture, SymbolSvgSet
 from services.openai_client import complete
 
-_INSTRUCTIONS = """You draw one original scientific SVG for a CBSE visual lesson.
+_INSTRUCTIONS = """You draw one original scientific SVG for a single substep of a CBSE visual lesson.
 
-Return the svg string and a motions list. The picture must match the storyboard scene and only the science in that scene.
+Return the svg string and a motions list. The picture must match this storyboard scene and only the science in that scene. If the user message includes validation_errors and rejected_svg, return a new SVG that fixes every listed error. Do not repeat the rejected markup.
 
-SVG rules:
-- Root element width="680" height="420" viewBox="0 0 680 420".
-- No full-canvas border.
-- No script, foreignObject, or event-handler attributes.
-- Give every moving part a unique id.
-- Use gradients, overlap, and perspective so the apparatus has depth. This is a 2D SVG, so do not claim it is a 3D model.
+Canvas:
+- The root element must be exactly width="680" height="420" viewBox="0 0 680 420".
+- No full-canvas border. No script, foreignObject, or event-handler attributes.
+- Draw a polished 3D-style scientific illustration with SVG gradients, perspective, depth, lighting, and layered objects.
 - Keep labels inside the canvas, apart from each other, and large enough to read.
 - Do not copy a textbook figure. Draw an original illustration.
+- Do not embed a GIF, PNG, JPEG, or any <image>. The visual must be SVG markup the lesson player can animate.
 
-Motion rules:
-- motions is required and must contain at least one item.
-- target_id is the element id, without a hash.
+Motion:
+- motions is required. Include a separate motion for every part that should move, including particle drifts and fades.
+- target_id is the element id, without a hash. Give every moving part a unique id.
 - property_name is a CSS/SVG property the browser can animate, such as opacity or transform.
-- start_value and end_value are the from and to values, such as "0.2" and "1", or "translateX(0px)" and "translateX(80px)".
-- The motion must show the change the storyboard describes, such as ions appearing, a needle moving, or electrons travelling.
-- Do not use CSS @keyframes. The lesson player runs the motions list."""
+- start_value and end_value are the from and to values, such as "0.2" and "1", or "translate(0px, 0px)" and "translate(70px, 0px)".
+- The motions must show the change the storyboard describes: ions or electrons travelling, a needle moving, a level changing, or a transition from the initial state to the final state.
+- The lesson player plays, resets, and loops the motions list with the Web Animations API. Do not use CSS @keyframes, SMIL <animate>, a GIF, or a static picture in place of that motion."""
 
 
 def generate(
@@ -43,7 +42,7 @@ def generate(
     for index, slot in enumerate(storyboard.slots):
         if on_progress:
             on_progress(index, len(storyboard.slots), slot.substep_id, slot.scene_title)
-        picture = _picture(storyboard, slot.substep_id, slot.model_dump())
+        picture = _picture(storyboard, slot.substep_id, slot.model_dump(), "svg")
         sequence_id = f"visual-{slot.substep_id.replace('.', '-')}"
         svg = _normalise_svg(picture.svg)
         motions = _animations(picture.motions)
@@ -59,6 +58,7 @@ def generate(
                     "rejected_svg": svg,
                     "validation_errors": errors,
                 },
+                "svg-correction",
             )
             svg = _normalise_svg(picture.svg)
             motions = _animations(picture.motions)
@@ -102,9 +102,9 @@ def load_visuals(path: Path) -> VisualSequences:
     return VisualSequences.model_validate(json.loads(path.read_text(encoding="utf-8")))
 
 
-def _picture(storyboard: Storyboard, substep_id: str, payload: dict) -> SvgPicture:
+def _picture(storyboard: Storyboard, substep_id: str, payload: dict, stage: str) -> SvgPicture:
     return complete(
-        "svg",
+        stage,
         SvgPicture,
         _INSTRUCTIONS,
         json.dumps(payload, ensure_ascii=True)[:60000],
@@ -121,13 +121,13 @@ def _symbols(storyboard: Storyboard, symbols: list[SymbolHelp]) -> dict[str, Sym
         {
             "topic": storyboard.title,
             "symbols": [item.model_dump() for item in symbols[:6]],
-            "instruction": "One small original SVG per symbol, viewBox 0 0 440 270, no script, at least one motion.",
+            "instruction": "One small original animated SVG per symbol, viewBox 0 0 440 270. No GIF, PNG, JPEG, or image embed. At least one motion.",
         }
     )
     result = complete(
         "svg-symbols",
         SymbolSvgSet,
-        "Draw a small original symbol diagram for each requested symbol. viewBox 0 0 440 270. No script.",
+        "Draw a small original animated symbol diagram for each requested symbol. viewBox 0 0 440 270. Use SVG shapes and a motions list. No script, GIF, or embedded image.",
         payload,
         topic=storyboard.title,
         timeout=max(settings.openai_timeout_seconds, 180),
@@ -181,6 +181,12 @@ def _problems(sequence_id: str, svg: str, animations: list[SequenceAnimation]) -
         problems.append("width must be 680")
     if 'height="420"' not in svg and "height='420'" not in svg:
         problems.append("height must be 420")
+    if 'viewBox="0 0 680 420"' not in svg and "viewBox='0 0 680 420'" not in svg:
+        problems.append("viewBox must be 0 0 680 420")
+    if "<image" in lowered or ".gif" in lowered or "data:image" in lowered:
+        problems.append("the visual must be drawn as SVG, not a GIF or embedded image")
+    if "<animate" in lowered or "@keyframes" in lowered:
+        problems.append("motion must be in the motions list so the lesson player can run it")
     if not animations:
         problems.append("the picture has no motion")
     missing = [item.target for item in animations if item.target.startswith("#") and item.target[1:] not in svg]

@@ -54,38 +54,43 @@ def complete(
     timeout: float | None = None,
 ) -> T:
     key = require_api_key()
-    model = settings.openai_model
+    family = _family(stage)
+    model = settings.model_for(family)
+    effort = settings.reasoning_effort(family)
     started = time.perf_counter()
     try:
-        from openai import OpenAI
-
-        client = OpenAI(api_key=key, timeout=timeout or settings.openai_timeout_seconds, max_retries=2)
-        response = client.responses.parse(
-            model=model,
-            instructions=instructions,
-            input=user_text,
-            text_format=schema,
-            temperature=0.2,
+        parsed, input_tokens, output_tokens = _parse(
+            key, model, schema, instructions, user_text, timeout, effort
         )
-        parsed = response.output_parsed
-        if parsed is None:
-            raise RuntimeError("The response had no structured output.")
-        usage = getattr(response, "usage", None)
-        _record(
-            stage=stage,
-            topic=topic,
-            substep=substep,
-            model=model,
-            status="ok",
-            duration_ms=int((time.perf_counter() - started) * 1000),
-            input_tokens=getattr(usage, "input_tokens", None),
-            output_tokens=getattr(usage, "output_tokens", None),
-            error="",
-        )
-        return parsed
     except MissingApiKey:
         raise
     except Exception as exc:
+        if effort and _reasoning_unsupported(exc):
+            logger.warning("OpenAI %s rejected reasoning effort %s; retrying without it", stage, effort)
+            try:
+                parsed, input_tokens, output_tokens = _parse(
+                    key, model, schema, instructions, user_text, timeout, None
+                )
+                effort = None
+            except Exception as retry_exc:
+                exc = retry_exc
+                effort = None
+            else:
+                _record(
+                    stage=stage,
+                    topic=topic,
+                    substep=substep,
+                    model=model,
+                    status="ok",
+                    duration_ms=int((time.perf_counter() - started) * 1000),
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    error="",
+                    reasoning_effort="",
+                )
+                return parsed
+        if isinstance(exc, MissingApiKey):
+            raise
         safe = _redact(str(exc), key)
         _record(
             stage=stage,
@@ -97,8 +102,63 @@ def complete(
             input_tokens=None,
             output_tokens=None,
             error=safe[:500],
+            reasoning_effort=effort or "",
         )
         raise RuntimeError(f"OpenAI {stage} failed: {safe[:500]}") from exc
+    _record(
+        stage=stage,
+        topic=topic,
+        substep=substep,
+        model=model,
+        status="ok",
+        duration_ms=int((time.perf_counter() - started) * 1000),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        error="",
+        reasoning_effort=effort or "",
+    )
+    return parsed
+
+
+def _parse(key, model, schema, instructions, user_text, timeout, effort: str | None):
+    from openai import OpenAI
+
+    client = OpenAI(api_key=key, timeout=timeout or settings.openai_timeout_seconds, max_retries=2)
+    kwargs = {
+        "model": model,
+        "instructions": instructions,
+        "input": user_text,
+        "text_format": schema,
+    }
+    if effort:
+        kwargs["reasoning"] = {"effort": effort}
+    else:
+        kwargs["temperature"] = 0.2
+    response = client.responses.parse(**kwargs)
+    parsed = response.output_parsed
+    if parsed is None:
+        raise RuntimeError("The response had no structured output.")
+    usage = getattr(response, "usage", None)
+    return parsed, getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None)
+
+
+def _family(stage: str) -> str:
+    if stage.startswith("svg"):
+        return "svg"
+    if stage.startswith("storyboard"):
+        return "storyboard"
+    if stage.startswith("scientific") or stage.startswith("review") or stage.startswith("repair"):
+        return "science_review"
+    if stage.startswith("lesson"):
+        return "content"
+    return "analysis"
+
+
+def _reasoning_unsupported(exc: Exception) -> bool:
+    text = str(exc).lower()
+    if "reasoning" not in text:
+        return False
+    return any(word in text for word in ("unsupported", "not supported", "unknown parameter", "invalid"))
 
 
 def _redact(text: str, key: str) -> str:
@@ -118,12 +178,14 @@ def _record(
     input_tokens: int | None,
     output_tokens: int | None,
     error: str,
+    reasoning_effort: str = "",
 ) -> None:
     row = {
         "stage": stage,
         "topic": topic,
         "substep": substep,
         "model": model,
+        "reasoning_effort": reasoning_effort,
         "status": status,
         "duration_ms": duration_ms,
         "input_tokens": input_tokens,
