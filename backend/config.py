@@ -95,6 +95,10 @@ class Settings:
         return _float("OPENAI_TIMEOUT_SECONDS", 90)
 
     @property
+    def openai_reasoning_timeout_seconds(self) -> float:
+        return _float("OPENAI_REASONING_TIMEOUT_SECONDS", 300)
+
+    @property
     def max_review_attempts(self) -> int:
         return max(0, _int("MAX_REVIEW_ATTEMPTS", 2))
 

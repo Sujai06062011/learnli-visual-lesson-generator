@@ -58,6 +58,19 @@ def complete(
     model = settings.model_for(family)
     effort = settings.reasoning_effort(family)
     started = time.perf_counter()
+    _record(
+        stage=stage,
+        topic=topic,
+        substep=substep,
+        model=model,
+        status="started",
+        duration_ms=0,
+        input_tokens=None,
+        output_tokens=None,
+        error="",
+        reasoning_effort=effort or "",
+        response_id="",
+    )
     try:
         parsed, input_tokens, output_tokens, response_id = _parse(
             key, model, schema, instructions, user_text, timeout, effort
@@ -126,7 +139,14 @@ def complete(
 def _parse(key, model, schema, instructions, user_text, timeout, effort: str | None):
     from openai import OpenAI
 
-    client = OpenAI(api_key=key, timeout=timeout or settings.openai_timeout_seconds, max_retries=2)
+    if effort:
+        # One full window. Repeating a 90-second cut-off was ending the storyboard before the model finished.
+        request_timeout = max(timeout or 0, settings.openai_reasoning_timeout_seconds)
+        retries = 0
+    else:
+        request_timeout = timeout or settings.openai_timeout_seconds
+        retries = 2
+    client = OpenAI(api_key=key, timeout=request_timeout, max_retries=retries)
     kwargs = {
         "model": model,
         "instructions": instructions,
