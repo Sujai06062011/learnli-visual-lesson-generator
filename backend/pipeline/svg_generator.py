@@ -1,14 +1,21 @@
-"""Ask OpenAI for each SVG. Python validates the markup and does not draw a replacement."""
+"""Ask OpenAI for each SVG. Python validates the markup and does not draw a replacement.
+
+The nine pictures are separate calls, sent together. Waiting for one before starting the next
+made one topic take as long as nine ChatGPT turns.
+"""
 
 from __future__ import annotations
 
+import contextvars
 import json
 import re
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from config import settings
-from schemas.models import LessonContent, SequenceAnimation, SymbolHelp, SymbolVisual, VisualSequence, VisualSequences, Storyboard
+from schemas.models import LessonContent, SequenceAnimation, StorySlot, SymbolHelp, SymbolVisual, VisualSequence, VisualSequences, Storyboard
 from schemas.openai_models import SvgPicture, SymbolSvgSet
 from services.openai_client import complete
 
@@ -40,72 +47,112 @@ def generate(
     frame_dir: Path | None = None,
     lesson: LessonContent | None = None,
 ) -> VisualSequences:
-    sequences: list[VisualSequence] = []
-    seen_layouts: list[str] = []
     substeps = {
         substep.id: substep
         for step in (lesson.steps if lesson else [])
         for substep in step.substeps
     }
-    for index, slot in enumerate(storyboard.slots):
-        if on_progress:
-            on_progress(index, len(storyboard.slots), slot.substep_id, slot.scene_title)
-        substep = substeps.get(slot.substep_id)
-        context = {
-            "substep_id": slot.substep_id,
-            "lesson_heading": substep.heading if substep else slot.scene_title,
-            "lesson_explanation": substep.description if substep else "",
-            "storyboard": slot.model_dump(),
-        }
-        picture = _picture(storyboard, slot.substep_id, context, "svg")
-        sequence_id = f"visual-{slot.substep_id.replace('.', '-')}"
-        svg = _normalise_svg(picture.svg)
-        motions = _animations(picture.motions)
-        errors = _problems(sequence_id, svg, motions, seen_layouts)
-        attempts = 0
-        while errors and attempts < settings.max_review_attempts:
-            attempts += 1
-            picture = _picture(
+    jobs = [(slot, _brief(slot, substeps.get(slot.substep_id))) for slot in storyboard.slots]
+    total = len(jobs)
+    sequences: list[VisualSequence | None] = [None] * total
+    svgs: list[str] = [""] * total
+    finished = 0
+    progress_lock = threading.Lock()
+    def draw(index: int) -> tuple[int, VisualSequence, str]:
+        slot, context = jobs[index]
+        sequence, svg = _render(storyboard, slot, context, [])
+        return index, sequence, svg
+
+    def submit(pool: ThreadPoolExecutor, fn, *args):
+        # A context can be entered by only one thread, so each call gets its own copy.
+        return pool.submit(contextvars.copy_context().run, fn, *args)
+
+    workers = min(total, settings.svg_concurrency) if total else 1
+    with ThreadPoolExecutor(max_workers=workers + 1) as pool:
+        symbol_future = submit(pool, _symbols, storyboard, symbols)
+        pending = [submit(pool, draw, index) for index in range(total)]
+        for future in as_completed(pending):
+            index, sequence, svg = future.result()
+            sequences[index] = sequence
+            svgs[index] = svg
+            with progress_lock:
+                finished += 1
+                done = finished
+            if on_progress:
+                slot = jobs[index][0]
+                on_progress(done, total, slot.substep_id, slot.scene_title)
+        symbol_visuals = symbol_future.result()
+
+    seen: list[str] = []
+    ordered: list[VisualSequence] = []
+    for index, (slot, context) in enumerate(jobs):
+        sequence = sequences[index]
+        svg = svgs[index]
+        if sequence is None:
+            raise RuntimeError(f"OpenAI SVG for {storyboard.title} {slot.substep_id} was not returned.")
+        layout = _layout(svg)
+        if layout in seen:
+            sequence, svg = _render(
                 storyboard,
-                slot.substep_id,
-                {
-                    **context,
-                    "rejected_svg": svg,
-                    "validation_errors": errors,
-                },
-                "svg-correction",
+                slot,
+                {**context, "rejected_svg": svg, "validation_errors": ["this picture repeats another substep's layout"]},
+                seen,
             )
-            svg = _normalise_svg(picture.svg)
-            motions = _animations(picture.motions)
-            errors = _problems(sequence_id, svg, motions, seen_layouts)
-        if errors:
-            raise RuntimeError(
-                f"OpenAI SVG for {storyboard.title} {slot.substep_id} failed validation: {'; '.join(errors)}"
-            )
-        seen_layouts.append(_layout(svg))
+        seen.append(_layout(svg))
         if frame_dir:
             destination = frame_dir / f"{slot.substep_id}.svg"
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(svg, encoding="utf-8")
-        sequences.append(
-            VisualSequence(
-                id=sequence_id,
-                visualZoom=1,
-                html=svg,
-                css="",
-                variables={},
-                animations=motions,
-            )
-        )
-        if on_progress:
-            on_progress(index + 1, len(storyboard.slots), slot.substep_id, slot.scene_title)
-    symbol_visuals = _symbols(storyboard, symbols)
+        ordered.append(sequence)
     return VisualSequences(
         topic_id=storyboard.topic_id,
-        mainSteps=[sequences[0:3], sequences[3:6], sequences[6:9]],
+        mainSteps=[ordered[0:3], ordered[3:6], ordered[6:9]],
         symbolVisuals=symbol_visuals,
         requires_interactive_3d=any(slot.visual.requires_interactive_3d for slot in storyboard.slots),
         notes=[],
+    )
+
+
+def _brief(slot: StorySlot, substep) -> dict:
+    return {
+        "substep_id": slot.substep_id,
+        "scene_title": slot.scene_title,
+        "lesson_heading": substep.heading if substep else slot.scene_title,
+        "lesson_explanation": substep.description if substep else "",
+        "what_to_draw": slot.scientific_explanation,
+        "objects": [item.name for item in slot.objects],
+        "motion": slot.animation,
+        "starts_as": slot.initial_state,
+        "ends_as": slot.final_state,
+        "labels": slot.labels,
+        "equation": slot.equation,
+    }
+
+
+def _render(storyboard: Storyboard, slot: StorySlot, context: dict, seen_layouts: list[str]) -> tuple[VisualSequence, str]:
+    stage = "svg-correction" if context.get("validation_errors") else "svg"
+    picture = _picture(storyboard, slot.substep_id, context, stage)
+    sequence_id = f"visual-{slot.substep_id.replace('.', '-')}"
+    svg = _normalise_svg(picture.svg)
+    motions = _animations(picture.motions)
+    errors = _problems(sequence_id, svg, motions, seen_layouts)
+    attempts = 0
+    while errors and attempts < settings.max_review_attempts:
+        attempts += 1
+        picture = _picture(
+            storyboard,
+            slot.substep_id,
+            {**context, "rejected_svg": svg, "validation_errors": errors},
+            "svg-correction",
+        )
+        svg = _normalise_svg(picture.svg)
+        motions = _animations(picture.motions)
+        errors = _problems(sequence_id, svg, motions, seen_layouts)
+    if errors:
+        raise RuntimeError(f"OpenAI SVG for {storyboard.title} {slot.substep_id} failed validation: {'; '.join(errors)}")
+    return (
+        VisualSequence(id=sequence_id, visualZoom=1, html=svg, css="", variables={}, animations=motions),
+        svg,
     )
 
 

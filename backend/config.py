@@ -103,6 +103,10 @@ class Settings:
         return max(0, _int("MAX_REVIEW_ATTEMPTS", 2))
 
     @property
+    def svg_concurrency(self) -> int:
+        return max(1, _int("OPENAI_SVG_CONCURRENCY", 9))
+
+    @property
     def max_topics(self) -> int:
         return max(1, _int("MAX_TOPICS", 16))
 

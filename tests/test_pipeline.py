@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -194,7 +195,9 @@ def test_lesson_storyboard_review_and_svgs_call_the_client(monkeypatch, tmp_path
     checked = quality_checker.check_static(lesson, visuals, report, html)
     failed = [item.name for item in checked.content + checked.svg + checked.html if not item.passed]
     assert failed == []
-    assert [call for call in calls if call.startswith("svg:")] == [f"svg:{step}.{sub}" for step in range(1, 4) for sub in range(1, 4)]
+    assert sorted(call for call in calls if call.startswith("svg:")) == sorted(
+        f"svg:{step}.{sub}" for step in range(1, 4) for sub in range(1, 4)
+    )
     assert (tmp_path / "frames" / "1.1.svg").exists()
     assert "def _apparatus" not in (ROOT / "backend" / "pipeline" / "svg_generator.py").read_text(encoding="utf-8")
 
@@ -222,6 +225,22 @@ def test_a_rejected_svg_is_sent_back_and_not_drawn_locally(monkeypatch):
     assert stages.count("svg") == 9
     assert stages.count("svg-correction") == 9
     assert "Salt bridge" not in visuals.mainSteps[0][0].html
+
+
+def test_the_nine_pictures_are_requested_together(monkeypatch):
+    def fake_complete(stage, schema, instructions, user_text, topic="", substep="", timeout=None):
+        time.sleep(0.2)
+        if stage == "svg-symbols":
+            return SymbolSvgSet(symbols=[])
+        return SvgPicture(svg=_svg(substep), motions=[_motion(substep)])
+
+    monkeypatch.setattr("pipeline.svg_generator.complete", fake_complete)
+    started = time.perf_counter()
+    visuals = svg_generator.generate(_story(), [])
+    elapsed = time.perf_counter() - started
+    assert elapsed < 1.2
+    assert len(visuals.mainSteps[0]) == 3
+    assert len(visuals.mainSteps[2]) == 3
 
 
 def test_approval_with_a_high_issue_is_not_accepted(monkeypatch):

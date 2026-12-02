@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import threading
 import time
 from pathlib import Path
 from typing import TypeVar
@@ -22,6 +23,7 @@ logger = logging.getLogger("learnli.openai")
 T = TypeVar("T", bound=BaseModel)
 
 _job: contextvars.ContextVar[dict | None] = contextvars.ContextVar("learnli_openai_job", default=None)
+_log_lock = threading.Lock()
 _effort_override: contextvars.ContextVar[str | None] = contextvars.ContextVar("learnli_effort", default=None)
 
 
@@ -233,9 +235,10 @@ def _record(
     if not bound:
         return
     path = Path(bound["workspace"]) / "openai-calls.jsonl"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(row) + "\n")
+    with _log_lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
     try:
         from database import repository
 
