@@ -129,7 +129,9 @@ def map_symbol_font(text: str, font: str) -> str:
             pieces.append("→")
             continue
         pieces.append(character)
-    return "".join(pieces)
+    # NCERT draws the reaction arrow as the Symbol pair ¾®. The registered mark
+    # is already an arrow, so the three-quarter glyph is only the arrow shaft.
+    return "".join(pieces).replace("¾→", "→").replace("¾®", "→")
 
 
 def squash(text: str) -> str:

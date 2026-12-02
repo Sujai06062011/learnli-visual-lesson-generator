@@ -64,6 +64,34 @@ def _spans(page: pymupdf.Page) -> list[dict]:
     return unique
 
 
+def _attach_scripts(grouped: list[dict]) -> list[dict]:
+    """Join a smaller charge or subscript that sits on the same printed line."""
+    hosts = [group for group in grouped if group["base_size"] >= 9]
+    scripts = [group for group in grouped if group["base_size"] < 9]
+    consumed: set[int] = set()
+    for script in scripts:
+        left = min(span["bbox"][0] for span in script["spans"])
+        right = max(span["bbox"][2] for span in script["spans"])
+        target = None
+        closest = 4.0
+        for host in hosts:
+            if abs(script["y"] - host["y"]) > 8:
+                continue
+            gap = min(
+                min(abs(left - span["bbox"][2]), abs(span["bbox"][0] - right))
+                for span in host["spans"]
+            )
+            if gap < closest:
+                target = host
+                closest = gap
+        if target is None:
+            continue
+        target["spans"].extend(script["spans"])
+        target["x1"] = max(target["x1"], right)
+        consumed.add(id(script))
+    return [group for group in grouped if id(group) not in consumed]
+
+
 def _lines(spans: list[dict]) -> list[dict]:
     grouped: list[dict] = []
     for span in spans:
@@ -90,6 +118,7 @@ def _lines(spans: list[dict]) -> list[dict]:
                     "spans": [span],
                 }
             )
+    grouped = _attach_scripts(grouped)
     lines: list[dict] = []
     for group in grouped:
         accepted: list[dict] = []
