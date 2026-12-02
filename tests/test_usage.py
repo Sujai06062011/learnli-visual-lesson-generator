@@ -27,6 +27,14 @@ def test_usage_splits_sol_and_astra_and_prices_them():
     assert summary["cost_usd"] == round(batteries["cost_usd"] + (1000 * 2 + 500 * 10) / 1_000_000, 4)
 
 
+def test_a_topic_that_has_not_started_does_not_mark_the_stage_running():
+    from pipeline.runner import _combined_stage_status
+
+    assert _combined_stage_status(["completed", "pending", "pending"]) == "completed"
+    assert _combined_stage_status(["pending", "pending"]) == "pending"
+    assert _combined_stage_status(["in_progress", "pending"]) == "in_progress"
+
+
 def test_a_missing_log_is_an_empty_summary(tmp_path: Path):
     from pipeline.usage import summarize
 
