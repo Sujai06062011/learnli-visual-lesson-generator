@@ -298,7 +298,7 @@ def test_reasoning_is_sent_only_for_the_astra_stages(monkeypatch):
     _parse("sk-test-value", "gpt-6.2-sol", ChapterAI, "analyse", "pages", None, None)
     assert captured[0]["reasoning"] == {"effort": "high"}
     assert "temperature" not in captured[0]
-    assert captured[1]["temperature"] == 0.2
+    assert "temperature" not in captured[1]
     assert "reasoning" not in captured[1]
     assert "sk-test-value" not in json.dumps({key: value for key, value in captured[0].items() if key != "text_format"})
 

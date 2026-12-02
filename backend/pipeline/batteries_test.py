@@ -152,6 +152,9 @@ def _execute(job_id: str, pdf_path: Path, output: Path, source_label: str) -> No
         current = read_status(job_id) or _status(job_id, "failed", "extract", 0, source_label)
         current["status"] = "failed"
         current["error"] = str(exc)[:800]
+        for stage in current.get("stages") or []:
+            if stage.get("status") == "in_progress":
+                stage["status"] = "failed"
         _write(output, current)
     finally:
         _release()

@@ -135,8 +135,6 @@ def _parse(key, model, schema, instructions, user_text, timeout, effort: str | N
     }
     if effort:
         kwargs["reasoning"] = {"effort": effort}
-    else:
-        kwargs["temperature"] = 0.2
     response = client.responses.parse(**kwargs)
     parsed = response.output_parsed
     if parsed is None:
