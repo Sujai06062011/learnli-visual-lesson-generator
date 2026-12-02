@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -9,11 +10,88 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from pipeline import chapter_analyser, content_generator, html_integrator, pdf_extractor, quality_checker, science_reviewer, storyboard_generator, svg_generator
-from pipeline.science_reviewer import review as review_lesson
-from schemas.models import ReviewStatus
+from schemas.models import (
+    ChapterAnalysis,
+    LessonContent,
+    LessonStep,
+    LessonSubstep,
+    ReviewIssue,
+    ReviewStatus,
+    ScienceReview,
+    Severity,
+    StorySlot,
+    Storyboard,
+    SymbolHelp,
+    TopicOutline,
+    VisualPlan,
+)
+from schemas.openai_models import ChapterAI, SvgMotion, SvgPicture, SymbolSvgSet, TopicAI
+from services.openai_client import MissingApiKey, require_api_key
 
 PDF = ROOT / "sample-input" / "lech102.pdf"
 TEMPLATE = ROOT / "templates" / "template_og_equations_adaptive_layout.html"
+
+
+def _visual() -> VisualPlan:
+    return VisualPlan(family="conductivity", phase=0, caption="Ions move")
+
+
+def _lesson(topic_id: str = "conductivity") -> LessonContent:
+    steps = []
+    for step in range(1, 4):
+        substeps = []
+        for sub in range(1, 4):
+            substeps.append(
+                LessonSubstep(
+                    id=f"{step}.{sub}",
+                    heading=f"Part {step}.{sub}",
+                    description="Ions in the salt solution carry charge between the plates, so the meter responds. Distilled water does not.",
+                    teacher_explanation="The extract says electrolytes conduct because ions are free to move.",
+                    source_pages=[11],
+                )
+            )
+        steps.append(LessonStep(title=f"Step {step}", section_description="Compare the solutions.", key_point="Mobile ions conduct.", substeps=substeps))
+    return LessonContent(
+        topic_id=topic_id,
+        title="Conductivity of Solutions",
+        learning_objectives=["Tell which solutions conduct."],
+        steps=steps,
+        equation_heading="Relations",
+        equation_text="The extract does not isolate one equation for this comparison.",
+        symbols=[SymbolHelp(symbol="κ", meaning="conductivity")],
+        generation_mode="openai",
+    )
+
+
+def _story(topic_id: str = "conductivity") -> Storyboard:
+    slots = []
+    for step in range(1, 4):
+        for sub in range(1, 4):
+            slots.append(
+                StorySlot(
+                    substep_id=f"{step}.{sub}",
+                    scene_title=f"Scene {step}.{sub}",
+                    learning_objective="See which solution conducts.",
+                    scientific_explanation="Salt solution has mobile ions.",
+                    objects=[{"name": "Beaker", "role": "solution"}],
+                    initial_state="Four beakers are still.",
+                    final_state="The salt beaker's meter is lit.",
+                    animation="Ions drift toward the plates in the salt solution.",
+                    narration="Watch the salt solution.",
+                    expected_observation="The salt meter responds.",
+                    visual=_visual(),
+                )
+            )
+    return Storyboard(topic_id=topic_id, title="Conductivity of Solutions", slots=slots)
+
+
+def _svg(substep: str) -> str:
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="680" height="420" viewBox="0 0 680 420">'
+        f'<text id="label-{substep}" x="48" y="64" font-size="18">Solution {substep}</text>'
+        f'<circle id="ion-{substep}" cx="180" cy="200" r="8" fill="#0F6E6B"/>'
+        f"</svg>"
+    )
 
 
 def test_template_is_unchanged():
@@ -21,37 +99,119 @@ def test_template_is_unchanged():
     assert digest == "75274823714d52608892182ddd051fc2252eee693ee0fb8659fab40e67f3596a"
 
 
-def test_chapter_topics_come_from_the_pdf(tmp_path: Path):
+def test_extractor_reads_the_chapter_text(tmp_path: Path):
     extracted = pdf_extractor.extract(PDF, tmp_path / "extracted")
-    analysis = chapter_analyser.analyse(extracted, "12", "Chemistry")
-    titles = [topic.title for topic in analysis.topics]
-    assert analysis.chapter_title == "Electrochemistry"
-    assert any("Nernst" in title for title in titles)
-    assert any("Corrosion" in title for title in titles)
-    assert any("Galvanic" in title for title in titles)
-    assert "Electrochemical Cells" not in titles or any("Electrochemical" in title for title in titles)
-    for topic in analysis.topics:
-        assert topic.pages
-        assert topic.source_paragraphs
+    headings = [heading["text"] for page in extracted["pages"] for heading in page["headings"]]
+    assert extracted["chapter_title"] == "Electrochemistry"
+    assert any("Nernst" in heading for heading in headings)
+    assert any("Galvanic" in heading for heading in headings)
 
 
-def test_one_topic_becomes_a_lesson(tmp_path: Path):
+def test_topics_come_from_the_model_response(monkeypatch, tmp_path: Path):
+    def fake_complete(stage, schema, instructions, user_text, topic="", substep="", timeout=None):
+        assert stage == "chapter-analysis"
+        assert "2.4 Conductance" in user_text or "Conductance" in user_text
+        return ChapterAI(
+            chapter_title="Electrochemistry",
+            chapter_number=2,
+            topics=[
+                TopicAI(
+                    title="Conductivity of Solutions – Which Solution Conducts Electricity?",
+                    pages=[11, 12],
+                    source_paragraphs=["A solution of an electrolyte conducts electricity because of the movement of ions."],
+                    experiments=["Compare salt solution with distilled water."],
+                )
+            ],
+        )
+
+    monkeypatch.setattr("pipeline.chapter_analyser.complete", fake_complete)
     extracted = pdf_extractor.extract(PDF, tmp_path / "extracted")
-    analysis = chapter_analyser.analyse(extracted, "12", "Chemistry")
-    topic = next(item for item in analysis.topics if "Nernst" in item.title)
+    analysis = chapter_analyser.analyse(extracted, "12", "Chemistry", tmp_path / "chapter_analysis.json")
+    assert analysis.topics[0].title.startswith("Conductivity of Solutions")
+    assert analysis.generation_mode == "openai"
+    assert "2.4 Conductance of Electrolytic Solutions" not in [topic.title for topic in analysis.topics]
+    saved = json.loads((tmp_path / "chapter_analysis.json").read_text(encoding="utf-8"))
+    assert saved["topics"][0]["title"].startswith("Conductivity of Solutions")
+
+
+def test_lesson_storyboard_review_and_svgs_call_the_client(monkeypatch, tmp_path: Path):
+    calls: list[str] = []
+
+    def fake_complete(stage, schema, instructions, user_text, topic="", substep="", timeout=None):
+        calls.append(f"{stage}:{substep}")
+        if stage == "lesson-content":
+            return _lesson()
+        if stage == "storyboard":
+            return _story()
+        if stage == "scientific-review":
+            return ScienceReview(topic_id="conductivity", status=ReviewStatus.approved)
+        if stage == "svg":
+            return SvgPicture(
+                svg=_svg(substep),
+                motions=[SvgMotion(target_id=f"ion-{substep}", property_name="opacity", start_value="0.2", end_value="1")],
+            )
+        if stage == "svg-symbols":
+            return SymbolSvgSet(symbols=[])
+        raise AssertionError(stage)
+
+    monkeypatch.setattr("pipeline.content_generator.complete", fake_complete)
+    monkeypatch.setattr("pipeline.storyboard_generator.complete", fake_complete)
+    monkeypatch.setattr("pipeline.science_reviewer.complete", fake_complete)
+    monkeypatch.setattr("pipeline.svg_generator.complete", fake_complete)
+    topic = TopicOutline(id="conductivity", title="Conductivity of Solutions", source_paragraphs=["Ions move."], pages=[11])
+    analysis = ChapterAnalysis(chapter_title="Electrochemistry", grade="12", subject="Chemistry", topics=[topic], generation_mode="openai")
     lesson = content_generator.generate(topic, analysis)
     story = storyboard_generator.generate(topic, lesson)
-    report = review_lesson(topic, lesson, story)
-    assert report.status == ReviewStatus.approved
-    visuals = svg_generator.generate(story, lesson.symbols)
+    report = science_reviewer.review(topic, lesson, story)
+    visuals = svg_generator.generate(story, lesson.symbols, frame_dir=tmp_path / "frames")
     html = html_integrator.integrate(lesson, visuals, analysis, tmp_path / "lesson.html", TEMPLATE)
     checked = quality_checker.check_static(lesson, visuals, report, html)
     failed = [item.name for item in checked.content + checked.svg + checked.html if not item.passed]
     assert failed == []
-    dictionary = html.split("window.VISUAL_SEQUENCE_DATA", 1)[0]
-    assert "Substep 1 Heading" not in dictionary
-    assert "Equation Placeholder" not in dictionary
-    assert TEMPLATE.read_text(encoding="utf-8") == (ROOT / "templates" / "template_og_equations_adaptive_layout.html").read_text(encoding="utf-8")
+    assert [call for call in calls if call.startswith("svg:")] == [f"svg:{step}.{sub}" for step in range(1, 4) for sub in range(1, 4)]
+    assert (tmp_path / "frames" / "1.1.svg").exists()
+    assert "def _apparatus" not in (ROOT / "backend" / "pipeline" / "svg_generator.py").read_text(encoding="utf-8")
+
+
+def test_a_rejected_svg_is_sent_back_and_not_drawn_locally(monkeypatch):
+    seen: list[str] = []
+
+    def fake_complete(stage, schema, instructions, user_text, topic="", substep="", timeout=None):
+        seen.append(user_text)
+        if stage == "svg-symbols":
+            return SymbolSvgSet(symbols=[])
+        if "validation_errors" not in user_text:
+            return SvgPicture(svg="<svg></svg>", motions=[])
+        return SvgPicture(
+            svg=_svg(substep),
+            motions=[SvgMotion(target_id=f"ion-{substep}", property_name="opacity", start_value="0.2", end_value="1")],
+        )
+
+    monkeypatch.setattr("pipeline.svg_generator.complete", fake_complete)
+    visuals = svg_generator.generate(_story(), [])
+    assert len(visuals.mainSteps[0]) == 3
+    assert any("validation_errors" in text for text in seen)
+    assert "Salt bridge" not in visuals.mainSteps[0][0].html
+
+
+def test_approval_with_a_high_issue_is_not_accepted(monkeypatch):
+    def fake_complete(stage, schema, instructions, user_text, topic="", substep="", timeout=None):
+        return ScienceReview(
+            topic_id="conductivity",
+            status=ReviewStatus.approved,
+            issues=[ReviewIssue(severity=Severity.high, description="The voltage 9 V is not in the extract.", topic_id="conductivity", substep_id="1.1")],
+        )
+
+    monkeypatch.setattr("pipeline.science_reviewer.complete", fake_complete)
+    topic = TopicOutline(id="conductivity", title="Conductivity of Solutions", source_paragraphs=["Ions move."])
+    report = science_reviewer.review(topic, _lesson(), _story())
+    assert report.status == ReviewStatus.needs_revision
+
+
+def test_missing_api_key_is_an_error(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(MissingApiKey):
+        require_api_key()
 
 
 def test_upload_rejects_a_non_pdf(tmp_path, monkeypatch):
@@ -72,30 +232,16 @@ def test_upload_rejects_a_non_pdf(tmp_path, monkeypatch):
     assert response.status_code == 422
 
 
-def test_bad_equation_is_not_approved():
-    extracted = {
-        "chapter_title": "Sample",
-        "chapter_number": 1,
-        "pages": [
-            {
-                "page_number": 1,
-                "printed_page": 10,
-                "text": "A cell potential is measured for the reaction in this section. The value depends on concentration.",
-                "headings": [{"text": "1.1 Cells", "size": 14, "y": 10}],
-                "equations": [{"expression": "E = E° - (RT/nF) ln Q", "context": ""}],
-                "tables": [],
-                "image_references": [],
-                "figure_captions": [],
-                "diagram_labels": [],
-                "warnings": [],
-            }
-        ],
-        "warnings": [],
-    }
-    analysis = chapter_analyser.analyse(extracted, "12", "Chemistry")
-    topic = analysis.topics[0]
-    lesson = content_generator.generate(topic, analysis)
-    lesson.equation_text = "E = 9999 invented"
-    story = storyboard_generator.generate(topic, lesson)
-    report = review_lesson(topic, lesson, story)
-    assert report.status != ReviewStatus.approved
+@pytest.mark.skipif(not os.environ.get("OPENAI_API_KEY"), reason="OPENAI_API_KEY is not available in this environment")
+def test_live_structured_response():
+    from schemas.openai_models import ChapterAI
+    from services.openai_client import complete
+
+    result = complete(
+        "chapter-analysis",
+        ChapterAI,
+        "Return one topic from the user text. Do not add facts that are not there.",
+        "Page 1. Heading: Sample. A salt solution conducts because ions move. Distilled water does not.",
+    )
+    assert result.topics
+    assert result.topics[0].title

@@ -13,6 +13,11 @@ export function ProgressTracker({ job }: { job: Job }) {
             Current stage: <span className="font-medium text-[#142033]">{job.current_stage_name || "Waiting"}</span>
           </p>
           {job.current_topic ? <p className="mt-1 text-sm text-[#1d4e89]">Topic: {job.current_topic}</p> : null}
+          {job.stages.find((stage) => stage.status === "in_progress")?.detail ? (
+            <p className="mt-1 text-sm text-[#344054]">
+              {job.stages.find((stage) => stage.status === "in_progress")?.detail}
+            </p>
+          ) : null}
         </div>
         <div className="text-right">
           <p className="text-3xl font-semibold tabular-nums">{Math.round(percent)}%</p>

@@ -1,64 +1,175 @@
-"""Optional OpenAI rewrite. Equations always stay on the extracted text."""
+"""One OpenAI Responses client for every intelligent stage.
+
+Python calls this module. It does not invent topics, lessons, storyboards,
+reviews, or pictures. A missing key is an error, not a switch to local generation.
+"""
 
 from __future__ import annotations
 
+import contextvars
 import json
+import logging
+import time
 from pathlib import Path
+from typing import TypeVar
+
+from pydantic import BaseModel
 
 from config import settings
-from schemas.models import LessonContent
 
-_PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "lesson_design.md"
+logger = logging.getLogger("learnli.openai")
+
+T = TypeVar("T", bound=BaseModel)
+
+_job: contextvars.ContextVar[dict | None] = contextvars.ContextVar("learnli_openai_job", default=None)
 
 
-def rewrite_descriptions(lesson: LessonContent, source_paragraphs: list[str]) -> LessonContent:
-    if not settings.model_calls_enabled:
-        return lesson
-    from openai import OpenAI
+class MissingApiKey(RuntimeError):
+    pass
 
-    client = OpenAI(api_key=settings.openai_api_key, timeout=settings.openai_timeout_seconds, max_retries=2)
-    system = _PROMPT.read_text(encoding="utf-8") if _PROMPT.exists() else "Rewrite lesson descriptions using only the source."
-    payload = {
-        "topic": lesson.title,
-        "source": "\n\n".join(source_paragraphs)[:12000],
-        "substeps": [
-            {"id": substep.id, "heading": substep.heading, "description": substep.teacher_explanation}
-            for step in lesson.steps
-            for substep in step.substeps
-        ],
+
+def bind_job(job_id: str, workspace: Path) -> None:
+    _job.set({"job_id": job_id, "workspace": str(workspace)})
+
+
+def require_api_key() -> str:
+    key = settings.openai_api_key
+    if not key:
+        raise MissingApiKey(
+            "OPENAI_API_KEY is not set. Topic identification, lesson text, storyboards, "
+            "scientific review, and SVG visuals all require the OpenAI API. "
+            "This job will not switch to local text or locally drawn pictures."
+        )
+    return key
+
+
+def complete(
+    stage: str,
+    schema: type[T],
+    instructions: str,
+    user_text: str,
+    *,
+    topic: str = "",
+    substep: str = "",
+    timeout: float | None = None,
+) -> T:
+    key = require_api_key()
+    model = settings.openai_model
+    started = time.perf_counter()
+    try:
+        from openai import OpenAI
+
+        client = OpenAI(api_key=key, timeout=timeout or settings.openai_timeout_seconds, max_retries=2)
+        response = client.responses.parse(
+            model=model,
+            instructions=instructions,
+            input=user_text,
+            text_format=schema,
+            temperature=0.2,
+        )
+        parsed = response.output_parsed
+        if parsed is None:
+            raise RuntimeError("The response had no structured output.")
+        usage = getattr(response, "usage", None)
+        _record(
+            stage=stage,
+            topic=topic,
+            substep=substep,
+            model=model,
+            status="ok",
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            input_tokens=getattr(usage, "input_tokens", None),
+            output_tokens=getattr(usage, "output_tokens", None),
+            error="",
+        )
+        return parsed
+    except MissingApiKey:
+        raise
+    except Exception as exc:
+        safe = _redact(str(exc), key)
+        _record(
+            stage=stage,
+            topic=topic,
+            substep=substep,
+            model=model,
+            status="error",
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            input_tokens=None,
+            output_tokens=None,
+            error=safe[:500],
+        )
+        raise RuntimeError(f"OpenAI {stage} failed: {safe[:500]}") from exc
+
+
+def _redact(text: str, key: str) -> str:
+    if key and key in text:
+        return text.replace(key, "[redacted]")
+    return text
+
+
+def _record(
+    *,
+    stage: str,
+    topic: str,
+    substep: str,
+    model: str,
+    status: str,
+    duration_ms: int,
+    input_tokens: int | None,
+    output_tokens: int | None,
+    error: str,
+) -> None:
+    row = {
+        "stage": stage,
+        "topic": topic,
+        "substep": substep,
+        "model": model,
+        "status": status,
+        "duration_ms": duration_ms,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "error": error,
     }
-    completion = client.chat.completions.create(
-        model=settings.openai_model,
-        temperature=0.2,
-        response_format={"type": "json_object"},
-        messages=[
-            {"role": "system", "content": system},
-            {
-                "role": "user",
-                "content": (
-                    "Return JSON {\"substeps\":[{\"id\":\"1.1\",\"heading\":\"\",\"description\":\"\"}]}. "
-                    "Use only the source. Do not add equations that are not in the source. "
-                    "Keep nine substeps and the same ids.\n"
-                    + json.dumps(payload)
-                ),
-            },
-        ],
-    )
-    content = completion.choices[0].message.content or "{}"
-    data = json.loads(content)
-    by_id = {item.get("id"): item for item in data.get("substeps") or []}
-    for step in lesson.steps:
-        for substep in step.substeps:
-            updated = by_id.get(substep.id) or {}
-            description = (updated.get("description") or "").strip()
-            heading = (updated.get("heading") or "").strip()
-            if len(description) >= 40:
-                substep.teacher_explanation = description
-                citation = ""
-                if "(" in substep.description and substep.description.rstrip().endswith(")"):
-                    citation = " " + substep.description[substep.description.rfind("(") :]
-                substep.description = description + citation
-            if 3 <= len(heading) <= 70:
-                substep.heading = heading
-    lesson.generation_mode = "openai"
-    return lesson
+    logger.info("openai %s", json.dumps(row))
+    bound = _job.get()
+    if not bound:
+        return
+    path = Path(bound["workspace"]) / "openai-calls.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row) + "\n")
+    try:
+        from database import repository
+
+        tokens = ""
+        if input_tokens is not None or output_tokens is not None:
+            tokens = f" tokens in {input_tokens or 0} / out {output_tokens or 0}."
+        where = topic or "chapter"
+        if substep:
+            where = f"{where} {substep}"
+        message = f"OpenAI {stage} for {where}: {status} in {duration_ms} ms.{tokens}"
+        if error:
+            message = f"{message} {error}"
+        repository.add_event(
+            bound["job_id"],
+            message[:500],
+            level="error" if status == "error" else "info",
+            stage_id=_stage_id(stage),
+            topic_id=None,
+        )
+    except Exception:
+        logger.exception("Could not record the OpenAI call on the job")
+
+
+def _stage_id(stage: str) -> str:
+    if stage.startswith("svg"):
+        return "svg"
+    if stage.startswith("storyboard"):
+        return "storyboard"
+    if stage.startswith("review") or stage.startswith("repair"):
+        return "review"
+    if stage.startswith("lesson"):
+        return "content"
+    if stage.startswith("chapter") or stage.startswith("topic"):
+        return "analyse"
+    return stage

@@ -71,7 +71,7 @@ export default function HomePage() {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">New generation job</p>
           <h1 className="mt-2 text-2xl font-semibold">Build a visual lesson from a chapter PDF</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#607086]">
-            Choose the grade and subject, upload the chapter, and confirm the detected title. The chapter name and topics are read from the PDF.
+            Choose the grade and subject, upload the chapter, and confirm the detected title. OpenAI chooses the topics and draws the visuals from the extracted text.
           </p>
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <Choice label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setGrade(value); if (file) void inspect(file, value, subject); }} />
@@ -90,7 +90,7 @@ export default function HomePage() {
                 className="mt-2 w-full rounded-xl border border-[#d0d5dd] px-3 py-2 text-sm outline-none focus:border-[#1d4e89]"
               />
               <span className="mt-1 block text-xs text-[#607086]">
-                {draft.page_count} pages. Correct the title if the detection is off. Topics are still taken from the PDF.
+                {draft.page_count} pages. Correct the title if the detection is off. Topics are chosen when generation runs.
               </span>
             </label>
           ) : null}
@@ -111,8 +111,8 @@ export default function HomePage() {
             </p>
             <p className="mt-3 text-sm leading-6 text-[#607086]">
               {health?.generation_mode === "openai"
-                ? "Model rewriting is on. Equations still have to match the extracted chapter."
-                : "Lessons are assembled from the uploaded chapter text. Add an API key and the team password to turn on model rewriting."}
+                ? "OpenAI is configured. Topics, lessons, reviews, and SVG visuals are requested from the API. Equations still have to match the extracted chapter."
+                : "This server has no OpenAI key. Generation stops with an error until OPENAI_API_KEY is set. It does not draw a local substitute."}
             </p>
           </div>
           {health?.active_job_id ? (

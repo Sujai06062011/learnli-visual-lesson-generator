@@ -20,6 +20,7 @@ from pipeline import (
     svg_generator,
 )
 from schemas.models import ReviewStatus, TestReport
+from services.openai_client import bind_job, require_api_key
 from services.progress_manager import refresh
 
 logger = logging.getLogger("learnli.pipeline")
@@ -38,6 +39,8 @@ def run_job(job_id: str, cancel: threading.Event, resume_stage: str | None = Non
     workspace = Path(job["workspace"])
     _prepare(workspace)
     try:
+        require_api_key()
+        bind_job(job_id, workspace)
         repository.update_job(job_id, status="running", started_at=job["started_at"] or repository.utc_now(), error=None)
         _chapter_stages(job_id, workspace, cancel)
         analysis = chapter_analyser.load_analysis(workspace / "analysis" / "chapter_analysis.json")
@@ -100,7 +103,7 @@ def _chapter_stages(job_id: str, workspace: Path, cancel: threading.Event) -> No
     extracted = pdf_extractor.extract(pdf_path, workspace / "extracted", on_page=on_page)
     _mark("extract", job_id, "completed", f"{extracted['page_count']} pages extracted", 1)
     _check_cancel(cancel)
-    _mark("analyse", job_id, "in_progress", "Building the chapter analysis", 0.3)
+    _mark("analyse", job_id, "in_progress", "Asking OpenAI for the chapter analysis", 0.3)
     analysis = chapter_analyser.analyse(
         extracted,
         job["grade"],
@@ -121,11 +124,11 @@ def _chapter_stages(job_id: str, workspace: Path, cancel: threading.Event) -> No
         (workspace / "analysis" / "chapter_analysis.json").write_text(limited.model_dump_json(indent=2), encoding="utf-8")
         analysis = limited
     _mark("analyse", job_id, "completed", analysis.chapter_title, 1)
-    _mark("topics", job_id, "in_progress", "Listing sections from the chapter", 0.5)
+    _mark("topics", job_id, "in_progress", "Reading topics from the OpenAI chapter analysis", 0.5)
     repository.replace_topics(job_id, [{"id": topic.id, "title": topic.title} for topic in analysis.topics])
     for topic in analysis.topics:
-        repository.add_event(job_id, f"Identified topic: {topic.title}", stage_id="topics")
-    _mark("topics", job_id, "completed", f"{len(analysis.topics)} topics", 1)
+        repository.add_event(job_id, f"OpenAI identified topic: {topic.title}", stage_id="topics")
+    _mark("topics", job_id, "completed", f"{len(analysis.topics)} topics from the OpenAI analysis", 1)
     chosen = job.get("chapter_name") or analysis.chapter_title
     analysis = analysis.model_copy(update={"chapter_title": chosen, "chapter_number": job.get("chapter_number") or analysis.chapter_number})
     (workspace / "analysis" / "chapter_analysis.json").write_text(analysis.model_dump_json(indent=2), encoding="utf-8")
@@ -174,7 +177,7 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
     visuals = svg_generator.load_visuals(svg_path) if svg_path.exists() and not needed("svg") else None
 
     if lesson is None:
-        _topic_stage(job_id, topic, "content", "in_progress", "Writing the lesson from the section")
+        _topic_stage(job_id, topic, "content", "in_progress", "Asking OpenAI for the lesson")
         lesson = content_generator.generate(topic, analysis)
         content_generator.save_lesson(lesson, content_path)
         _topic_stage(job_id, topic, "content", "completed", lesson.title)
@@ -182,7 +185,7 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
         _topic_stage(job_id, topic, "content", "completed", "Using the saved lesson")
     _check_cancel(cancel)
     if story is None:
-        _topic_stage(job_id, topic, "storyboard", "in_progress", "Planning nine scenes")
+        _topic_stage(job_id, topic, "storyboard", "in_progress", "Asking OpenAI for the nine scenes")
         story = storyboard_generator.generate(topic, lesson)
         storyboard_generator.save_storyboard(story, story_path)
         _topic_stage(job_id, topic, "storyboard", "completed", "Nine scenes planned")
@@ -195,10 +198,19 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
         _topic_stage(job_id, topic, "review", _review_stage_status(report), report.status.value)
     _check_cancel(cancel)
     if visuals is None:
-        _topic_stage(job_id, topic, "svg", "in_progress", "Drawing original SVG scenes")
-        visuals = svg_generator.generate(story, lesson.symbols)
+        def _svg_progress(done: int, total: int, substep_id: str, heading: str) -> None:
+            detail = f"{substep_id} — {heading}. Completed visuals: {done}/{total}"
+            _topic_stage(job_id, topic, "svg", "in_progress", detail)
+
+        _svg_progress(0, 9, "1.1", "Starting")
+        visuals = svg_generator.generate(
+            story,
+            lesson.symbols,
+            on_progress=_svg_progress,
+            frame_dir=workspace / "svg" / "frames" / topic.id,
+        )
         svg_generator.save_visuals(visuals, svg_path)
-        _topic_stage(job_id, topic, "svg", "completed", "Nine visuals written")
+        _topic_stage(job_id, topic, "svg", "completed", "Nine OpenAI visuals written")
     else:
         _topic_stage(job_id, topic, "svg", "completed", "Using the saved visuals")
     _check_cancel(cancel)
@@ -210,13 +222,6 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
         _topic_stage(job_id, topic, "html", "completed", "Using the saved lesson.html")
     html = html_path.read_text(encoding="utf-8")
     static_report = quality_checker.check_static(lesson, visuals, report, html)
-    if static_report.status == "failed" and needed("technical"):
-        visuals = svg_generator.generate(story, lesson.symbols)
-        svg_generator.save_visuals(visuals, svg_path)
-        html_integrator.integrate(lesson, visuals, analysis, html_path)
-        html = html_path.read_text(encoding="utf-8")
-        static_report = quality_checker.check_static(lesson, visuals, report, html)
-        static_report.repairs.append("Regenerated SVG and lesson HTML after a technical check failed.")
     _topic_stage(
         job_id,
         topic,
@@ -251,7 +256,7 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
 
 
 def _review_cycle(job_id, topic, lesson, story, content_path, story_path, review_path):
-    _topic_stage(job_id, topic, "review", "in_progress", "Checking the lesson against the chapter")
+    _topic_stage(job_id, topic, "review", "in_progress", "Asking OpenAI to review the lesson")
     report = science_reviewer.review(topic, lesson, story, attempts=1)
     attempt = 1
     while report.status == ReviewStatus.needs_revision and attempt <= settings.max_review_attempts:

@@ -51,6 +51,9 @@ def assemble(workspace: Path, analysis: ChapterAnalysis, grade: str, subject: st
         shots = workspace / "screenshots" / topic.id
         if shots.exists():
             shutil.copytree(shots, topic_dir / "screenshots", dirs_exist_ok=True)
+        frames = workspace / "svg" / "frames" / topic.id
+        if frames.exists():
+            shutil.copytree(frames, topic_dir / "svg", dirs_exist_ok=True)
     archive = workspace / "final-output.zip"
     if archive.exists():
         archive.unlink()

@@ -42,13 +42,11 @@ class Settings:
 
     @property
     def model_calls_enabled(self) -> bool:
-        """Paid model calls require a key and the team password, so a public
-        deploy cannot spend API credit without the shared gate."""
-        return bool(self.openai_api_key and self.team_access_password)
+        return bool(self.openai_api_key)
 
     @property
     def generation_mode(self) -> str:
-        return "openai" if self.model_calls_enabled else "source_structured"
+        return "openai" if self.openai_api_key else "unavailable"
 
     @property
     def max_pdf_size_mb(self) -> int:

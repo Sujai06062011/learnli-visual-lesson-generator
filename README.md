@@ -16,7 +16,7 @@ npm run dev
 
 Open the app on port 3847. The Next.js server starts the FastAPI pipeline on port 8765 if it is not already running.
 
-Without `OPENAI_API_KEY` and `TEAM_ACCESS_PASSWORD`, lessons are assembled from sentences and equations extracted from the PDF. Model rewriting of explanations turns on only when both values are set. Equations are never replaced by the model. A restart drops an unfinished job; it is not resumed.
+Generation calls the OpenAI API for the chapter analysis, the topics, each lesson, each storyboard, the scientific review, and every SVG. Set `OPENAI_API_KEY` in `.env` before you click Generate. If the key is missing, the job stops with an error. It does not draw a local substitute. Equations still have to match the extracted chapter. A restart drops an unfinished job; it is not resumed.
 
 ## What a finished job contains
 
@@ -47,6 +47,6 @@ The chapter ZIP is ready only when the progress bar reaches 100%.
 
 The Next.js app can run on Vercel and the API on Railway. Set `BACKEND_URL` on the frontend and the same `INTERNAL_API_TOKEN` on both. `railway.toml` starts the API. This repository can also run as one process: `next start` launches the API beside it when `BACKEND_URL` is left at the local default and `VERCEL` is unset.
 
-If the app is reachable by anyone, set `TEAM_ACCESS_PASSWORD`. Choose a private or team audience for a hosted copy. A public copy without that password still refuses model calls, and the API refuses non-loopback clients unless the internal token matches.
+If the app is reachable by anyone, set `TEAM_ACCESS_PASSWORD`. That password is the sign-in gate. It does not turn generation on or off. Generation needs `OPENAI_API_KEY`. Choose a private or team audience for a hosted copy. The API refuses non-loopback clients unless the internal token matches.
 
 Browser checks need Playwright Chromium. If it is missing, that stage is skipped and the reason is stored on the job. The package can still be downloaded.

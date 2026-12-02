@@ -1,1 +1,1 @@
-You describe an original SVG scene for a 680 by 420 viewBox. Do not copy a textbook figure. Name the marks, their positions, and the motion. Keep labels apart. If the idea needs interactive 3D, say so and describe a flat schematic instead of claiming the SVG is 3D.
+Return one original 680 by 420 SVG and a motion list for the storyboard scene. Do not use scripts or CSS keyframes. Python validates the markup and does not redraw it.

@@ -33,16 +33,16 @@ class Severity(str, Enum):
 STAGE_SPECS: list[tuple[str, str, int, bool]] = [
     ("upload", "PDF upload and validation", 4, False),
     ("extract", "PDF extraction", 10, False),
-    ("analyse", "Chapter analysis", 8, False),
-    ("topics", "Topic identification", 6, False),
-    ("content", "Lesson content generation", 16, True),
-    ("storyboard", "Storyboard generation", 12, True),
-    ("review", "Scientific review", 10, True),
-    ("svg", "SVG visual generation", 14, True),
+    ("analyse", "OpenAI chapter analysis", 8, False),
+    ("topics", "OpenAI topic identification", 6, False),
+    ("content", "OpenAI lesson content generation", 16, True),
+    ("storyboard", "OpenAI storyboard generation", 12, True),
+    ("review", "OpenAI scientific review", 10, True),
+    ("svg", "OpenAI SVG generation", 14, True),
     ("html", "HTML template integration", 8, True),
     ("technical", "Technical validation", 4, True),
-    ("browser", "Browser and visual testing", 4, True),
-    ("package", "Packaging and download preparation", 4, False),
+    ("browser", "Playwright browser testing", 4, True),
+    ("package", "ZIP packaging", 4, False),
 ]
 
 TOPIC_STAGE_IDS = [spec[0] for spec in STAGE_SPECS if spec[3]]
@@ -100,7 +100,7 @@ class ChapterAnalysis(BaseModel):
     sections: list[str] = Field(default_factory=list)
     topics: list[TopicOutline]
     warnings: list[str] = Field(default_factory=list)
-    generation_mode: str = "source_structured"
+    generation_mode: str = "openai"
     omitted_headings: list[str] = Field(default_factory=list)
 
 
@@ -141,7 +141,7 @@ class LessonContent(BaseModel):
     misconception: str = ""
     source_pages: list[int] = Field(default_factory=list)
     printed_pages: list[int] = Field(default_factory=list)
-    generation_mode: str = "source_structured"
+    generation_mode: str = "openai"
 
 
 class SceneObject(BaseModel):
@@ -200,7 +200,7 @@ class ReviewIssue(BaseModel):
     description: str
     topic_id: str
     substep_id: str = ""
-    source_page: int | None = None
+    source_page: int = 0
     suggested_correction: str = ""
 
 
