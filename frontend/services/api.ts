@@ -29,6 +29,14 @@ export function startJob(jobId: string) {
   return fetch(`/api/jobs/${jobId}/start`, { method: "POST" }).then((response) => parse<Job>(response));
 }
 
+export function generateTopics(jobId: string, topicIds: string[]) {
+  return fetch(`/api/jobs/${jobId}/generate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ topic_ids: topicIds }),
+  }).then((response) => parse<Job>(response));
+}
+
 export function getJob(jobId: string) {
   return fetch(`/api/jobs/${jobId}`, { cache: "no-store" }).then((response) => parse<Job>(response));
 }

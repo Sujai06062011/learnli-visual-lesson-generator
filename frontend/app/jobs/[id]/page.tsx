@@ -7,7 +7,9 @@ import { AppShell } from "@/components/AppShell";
 import { JobDetails } from "@/components/JobDetails";
 import { PipelineStages } from "@/components/PipelineStages";
 import { ProgressTracker } from "@/components/ProgressTracker";
+import { TopicPicker } from "@/components/TopicPicker";
 import { TopicProgress } from "@/components/TopicProgress";
+import { UsagePanel } from "@/components/UsagePanel";
 import { chapterDownloadUrl, cancelJob, getJob, retryJob } from "@/services/api";
 import type { Job } from "@/types/job";
 
@@ -16,8 +18,10 @@ export default function JobPage() {
   const id = params.id;
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState("");
+  const live = ["running", "queued", "draft"].includes(job?.status ?? "draft");
 
   useEffect(() => {
+    if (!live) return;
     let timer = 0;
     let stopped = false;
     async function tick() {
@@ -26,18 +30,18 @@ export default function JobPage() {
         if (stopped) return;
         setJob(next);
         if (["running", "queued", "draft"].includes(next.status)) {
-          timer = window.setTimeout(tick, 1200);
+          timer = window.setTimeout(tick, 1500);
         }
       } catch (reason) {
         if (!stopped) setError(reason instanceof Error ? reason.message : "The job could not be loaded.");
       }
     }
-    tick();
+    void tick();
     return () => {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, live]);
 
   return (
     <AppShell>
@@ -58,7 +62,9 @@ export default function JobPage() {
           <JobDetails job={job} />
           <div className="space-y-5">
             <ProgressTracker job={job} />
-            {job.error ? (
+            <TopicPicker job={job} onJob={setJob} />
+            <UsagePanel usage={job.usage} />
+            {job.error && job.topics.length === 0 ? (
               <div className="rounded-2xl border border-[#f3c7c3] bg-[#fff6f5] p-4">
                 <p className="text-sm text-[#b42318]">{job.error}</p>
                 <button

@@ -26,3 +26,17 @@ export function formatEta(seconds?: number | null) {
 export function statusLabel(status: string) {
   return status.replaceAll("_", " ");
 }
+
+export function formatDuration(seconds?: number | null) {
+  if (seconds == null) return "—";
+  const whole = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(whole / 60);
+  const rest = whole % 60;
+  if (minutes < 1) return `${rest} sec`;
+  return `${minutes} min ${rest} sec`;
+}
+
+export function formatUsd(amount?: number | null) {
+  if (amount == null) return "—";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(amount);
+}

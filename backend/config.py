@@ -110,6 +110,18 @@ class Settings:
     def max_topics(self) -> int:
         return max(1, _int("MAX_TOPICS", 16))
 
+    def token_rates(self, model: str) -> tuple[float, float]:
+        """Standard input and output dollars per million tokens. Env values override the published rates."""
+        if "astra" in model.lower():
+            return (
+                _float("OPENAI_PRICE_ASTRA_INPUT_PER_MILLION", 8),
+                _float("OPENAI_PRICE_ASTRA_OUTPUT_PER_MILLION", 40),
+            )
+        return (
+            _float("OPENAI_PRICE_SOL_INPUT_PER_MILLION", 2),
+            _float("OPENAI_PRICE_SOL_OUTPUT_PER_MILLION", 10),
+        )
+
     @property
     def template_path(self) -> Path:
         override = os.environ.get("TEMPLATE_PATH", "").strip()

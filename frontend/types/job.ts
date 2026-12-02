@@ -62,6 +62,25 @@ export type Job = {
   stages: Stage[];
   topics: TopicProgress[];
   events: JobEvent[];
+  usage?: Usage | null;
+};
+
+export type UsageLine = {
+  title: string;
+  input_tokens: number;
+  output_tokens: number;
+  duration_seconds: number;
+  elapsed_seconds: number;
+  cost_usd: number | null;
+};
+
+export type Usage = {
+  input_tokens: number;
+  output_tokens: number;
+  duration_seconds: number;
+  elapsed_seconds: number;
+  cost_usd: number | null;
+  topics: UsageLine[];
 };
 
 export type Summary = {
@@ -76,6 +95,7 @@ export type Summary = {
   warnings: string[];
   topics: { id: string; title: string; pages: number[]; review_status: string; qa_status: string }[];
   download_ready: boolean;
+  usage?: Usage | null;
 };
 
 export type Health = {

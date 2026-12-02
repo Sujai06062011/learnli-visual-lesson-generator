@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from pathlib import Path
 
 from database import repository
+from pipeline.usage import summarize
 from schemas.models import STAGE_SPECS, STAGE_WEIGHTS, TOPIC_STAGE_IDS
 
 
@@ -50,7 +52,8 @@ def refresh(job_id: str) -> dict:
             if stage["status"] == "in_progress":
                 current_stage = stage["stage_id"]
     package_done = any(stage["stage_id"] == "package" and stage["status"] == "completed" for stage in stages)
-    if not package_done:
+    topics_open = any(topic["status"] in {"pending", "in_progress", "failed"} for topic in topics)
+    if not package_done or topics_open:
         percentage = min(percentage, 99)
     else:
         percentage = 100
@@ -99,7 +102,8 @@ def snapshot(job_id: str) -> dict:
         "finished_at": job["finished_at"],
         "eta_seconds": job["eta_seconds"],
         "generation_mode": job["generation_mode"],
-        "download_ready": job["status"] in {"completed", "completed_with_warnings"} and job["percentage"] == 100,
+        "download_ready": (Path(job["workspace"]) / "final-output.zip").exists() and job["status"] not in {"running", "queued"},
+        "usage": summarize(Path(job["workspace"]) / "openai-calls.jsonl"),
         "warnings": job["warnings"],
         "error": job["error"],
         "stages": [

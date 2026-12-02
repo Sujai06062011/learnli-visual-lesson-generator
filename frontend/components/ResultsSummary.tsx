@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { UsagePanel } from "@/components/UsagePanel";
 import { chapterDownloadUrl, topicDownloadUrl } from "@/services/api";
 import type { Summary } from "@/types/job";
 
@@ -25,6 +26,7 @@ export function ResultsSummary({ jobId, summary }: { jobId: string; summary: Sum
           {summary.review.human_review} topic{summary.review.human_review === 1 ? "" : "s"} need a human scientific check before classroom use.
         </p>
       ) : null}
+      <UsagePanel usage={summary.usage} />
       <section className="overflow-hidden rounded-2xl border border-[#e4e8ee] bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-[#eef1f4] px-5 py-4">
           <h2 className="font-semibold">{summary.chapter_title}</h2>

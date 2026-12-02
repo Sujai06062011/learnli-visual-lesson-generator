@@ -23,7 +23,7 @@ class JobManager:
         self._current: str | None = None
         self._cancel: dict[str, threading.Event] = {}
 
-    def start(self, job_id: str, resume_stage: str | None = None) -> None:
+    def start(self, job_id: str, resume_stage: str | None = None, topic_ids: list[str] | None = None) -> None:
         with self._lock:
             active = repository.active_job()
             if active and active["id"] != job_id:
@@ -36,7 +36,7 @@ class JobManager:
 
         def _run() -> None:
             try:
-                run_job(job_id, self._cancel[job_id], resume_stage)
+                run_job(job_id, self._cancel[job_id], resume_stage, topic_ids)
             finally:
                 self._finish(job_id)
 
@@ -48,7 +48,7 @@ class JobManager:
 
         async def _runner() -> None:
             try:
-                await asyncio.to_thread(run_job, job_id, self._cancel[job_id], resume_stage)
+                await asyncio.to_thread(run_job, job_id, self._cancel[job_id], resume_stage, topic_ids)
             finally:
                 self._finish(job_id)
 

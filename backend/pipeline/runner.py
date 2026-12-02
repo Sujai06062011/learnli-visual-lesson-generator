@@ -32,7 +32,12 @@ class PipelineCancelled(RuntimeError):
     pass
 
 
-def run_job(job_id: str, cancel: threading.Event, resume_stage: str | None = None) -> None:
+def run_job(
+    job_id: str,
+    cancel: threading.Event,
+    resume_stage: str | None = None,
+    topic_ids: list[str] | None = None,
+) -> None:
     job = repository.get_job(job_id)
     if job is None:
         return
@@ -42,20 +47,42 @@ def run_job(job_id: str, cancel: threading.Event, resume_stage: str | None = Non
         require_api_key()
         bind_job(job_id, workspace)
         repository.update_job(job_id, status="running", started_at=job["started_at"] or repository.utc_now(), error=None)
-        _chapter_stages(job_id, workspace, cancel)
-        analysis = chapter_analyser.load_analysis(workspace / "analysis" / "chapter_analysis.json")
+        analysis_path = workspace / "analysis" / "chapter_analysis.json"
+        if topic_ids is None:
+            if analysis_path.exists() and repository.list_topics(job_id):
+                repository.update_job(job_id, status="ready", finished_at=repository.utc_now(), current_topic=None, error=None)
+                repository.add_event(job_id, "Topics are already identified. Choose which ones to run.", stage_id="topics")
+                refresh(job_id)
+                return
+            _chapter_stages(job_id, workspace, cancel)
+            repository.update_job(
+                job_id,
+                status="ready",
+                finished_at=repository.utc_now(),
+                current_topic=None,
+                error=None,
+            )
+            repository.add_event(job_id, "Topics are ready. Choose one topic or run all of them.", stage_id="topics")
+            refresh(job_id)
+            return
+        if not analysis_path.exists():
+            raise RuntimeError("The chapter has not been analysed yet.")
+        analysis = chapter_analyser.load_analysis(analysis_path)
+        selected = [topic for topic in analysis.topics if topic.id in set(topic_ids)]
+        if not selected:
+            raise RuntimeError("Select at least one topic from the list.")
         browser = _browser()
-        resume_index = job.get("resume_topic_index") or 0
         try:
-            for index, topic in enumerate(analysis.topics):
+            for topic in selected:
                 _check_cancel(cancel)
-                if resume_stage and index < resume_index:
-                    _restore_topic(job_id, topic)
+                lesson_path = workspace / "html" / topic.id / "lesson.html"
+                if lesson_path.exists():
+                    repository.update_topic(job_id, topic.id, status="completed", detail="Lesson files are ready")
+                    repository.add_event(job_id, f"{topic.title} is already generated.", stage_id="topics", topic_id=topic.id)
                     continue
-                repository.update_job(job_id, current_topic=topic.title, resume_topic_index=index)
+                repository.update_job(job_id, current_topic=topic.title)
                 repository.update_topic(job_id, topic.id, status="in_progress", detail="Starting")
-                stage = resume_stage if resume_stage and index == resume_index else None
-                _topic(job_id, workspace, analysis, topic, browser, cancel, stage)
+                _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage if len(selected) == 1 else None)
                 repository.update_topic(job_id, topic.id, status="completed", detail="Lesson files are ready")
         finally:
             if browser is not None:
@@ -67,7 +94,21 @@ def run_job(job_id: str, cancel: threading.Event, resume_stage: str | None = Non
         archive = package_builder.assemble(workspace, analysis, job["grade"], job["subject"])
         _mark("package", job_id, "completed", f"ZIP ready ({archive.name})", 1)
         warnings = _collect_warnings(workspace, analysis)
-        status = "completed_with_warnings" if warnings else "completed"
+        remaining = [
+            topic.title
+            for topic in analysis.topics
+            if not (workspace / "html" / topic.id / "lesson.html").exists()
+        ]
+        if remaining:
+            status = "ready"
+            repository.add_event(
+                job_id,
+                f"Generated the selected topics. Still available: {', '.join(remaining)}.",
+                stage_id="package",
+            )
+        else:
+            status = "completed_with_warnings" if warnings else "completed"
+            repository.add_event(job_id, "Chapter package is ready to download.", stage_id="package")
         repository.update_job(
             job_id,
             status=status,
@@ -76,7 +117,6 @@ def run_job(job_id: str, cancel: threading.Event, resume_stage: str | None = Non
             current_topic=None,
             generation_mode=settings.generation_mode,
         )
-        repository.add_event(job_id, "Chapter package is ready to download.", stage_id="package")
         refresh(job_id)
     except PipelineCancelled:
         repository.update_job(job_id, status="cancelled", finished_at=repository.utc_now(), error="Cancelled by the team.")
@@ -231,9 +271,13 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
         static_report.status,
     )
     if static_report.status == "failed":
-        quality_checker.save_report(static_report, report_path)
-        repository.update_topic(job_id, topic.id, status="failed", detail="Technical validation failed")
-        raise RuntimeError(f"Technical validation failed for {topic.title}.")
+        repository.add_event(
+            job_id,
+            f"{topic.title}: a technical check found a problem. The lesson was kept.",
+            level="warning",
+            stage_id="technical",
+            topic_id=topic.id,
+        )
     browser_result = _run_browser(job_id, topic, html_path, workspace / "screenshots" / topic.id, browser)
     static_report.browser_status = browser_result["status"]
     static_report.browser_reason = browser_result.get("reason") or ""
@@ -253,7 +297,13 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
         qa_status=static_report.status,
     )
     if browser_result["status"] == "failed":
-        raise RuntimeError(browser_result.get("reason") or f"Browser check failed for {topic.title}.")
+        repository.add_event(
+            job_id,
+            f"{topic.title}: {browser_result.get('reason') or 'Browser check found a problem.'} The lesson was kept.",
+            level="warning",
+            stage_id="browser",
+            topic_id=topic.id,
+        )
 
 
 def _review_cycle(job_id, topic, lesson, story, content_path, story_path, review_path):

@@ -229,6 +229,7 @@ def _record(
         "input_tokens": input_tokens,
         "output_tokens": output_tokens,
         "error": error,
+        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     logger.info("openai %s", json.dumps(row))
     bound = _job.get()

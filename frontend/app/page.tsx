@@ -71,7 +71,7 @@ export default function HomePage() {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">New generation job</p>
           <h1 className="mt-2 text-2xl font-semibold">Build a visual lesson from a chapter PDF</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#607086]">
-            Choose the grade and subject, upload the chapter, and confirm the detected title. OpenAI chooses the topics and draws the visuals from the extracted text.
+            Choose the grade and subject, upload the chapter, and confirm the detected title. OpenAI lists the topics. On the next screen you run one topic, several, or all of them.
           </p>
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <Choice label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setGrade(value); if (file) void inspect(file, value, subject); }} />

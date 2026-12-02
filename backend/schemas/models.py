@@ -54,6 +54,10 @@ class ChapterPatch(BaseModel):
     chapter_name: str = Field(min_length=1, max_length=180)
 
 
+class TopicSelection(BaseModel):
+    topic_ids: list[str] = Field(default_factory=list)
+
+
 class WarningItem(BaseModel):
     message: str
     severity: Severity = Severity.low

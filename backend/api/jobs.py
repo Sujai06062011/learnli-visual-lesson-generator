@@ -14,7 +14,7 @@ from config import settings
 from database import repository
 from pipeline import chapter_analyser, pdf_extractor
 from pipeline.pdf_extractor import PdfRejected
-from schemas.models import ChapterPatch
+from schemas.models import ChapterPatch, TopicSelection
 from services.job_manager import JobBusy, manager
 from services.progress_manager import refresh, snapshot
 
@@ -105,6 +105,26 @@ def start_job(job_id: str) -> dict:
     return snapshot(job_id)
 
 
+@router.post("/{job_id}/generate")
+def generate_topics(job_id: str, selection: TopicSelection) -> dict:
+    job = _job_or_404(job_id)
+    if job["status"] not in {"ready", "failed", "completed_with_warnings"}:
+        raise HTTPException(status_code=409, detail="Choose topics after the chapter analysis has finished.")
+    topic_ids = [item.strip() for item in selection.topic_ids if item.strip()]
+    if not topic_ids:
+        raise HTTPException(status_code=422, detail="Select at least one topic.")
+    known = {topic["topic_id"] for topic in repository.list_topics(job_id)}
+    unknown = [item for item in topic_ids if item not in known]
+    if unknown:
+        raise HTTPException(status_code=422, detail="One of the selected topics is not in this chapter.")
+    try:
+        manager.start(job_id, topic_ids=topic_ids)
+    except JobBusy as exc:
+        raise HTTPException(status_code=409, detail=f"Another generation is already running ({exc}).") from exc
+    repository.add_event(job_id, f"Generating {len(topic_ids)} selected topic{'s' if len(topic_ids) != 1 else ''}.", stage_id="content")
+    return snapshot(job_id)
+
+
 @router.get("/active")
 def active() -> dict:
     job = repository.active_job()
@@ -161,6 +181,7 @@ def summary(job_id: str) -> dict:
         "warnings": analysis.warnings,
         "topics": topics,
         "download_ready": snapshot(job_id).get("download_ready", False),
+        "usage": snapshot(job_id).get("usage"),
     }
 
 
@@ -185,7 +206,7 @@ async def events(job_id: str, request: Request):
             else:
                 idle += 1
                 job = repository.get_job(job_id)
-                if job and job["status"] in {"completed", "completed_with_warnings", "failed", "cancelled"}:
+                if job and job["status"] in {"completed", "completed_with_warnings", "failed", "cancelled", "ready"}:
                     yield f"data: {json.dumps({'type': 'done', 'status': job['status']})}\n\n"
                     break
             await asyncio.sleep(1)
