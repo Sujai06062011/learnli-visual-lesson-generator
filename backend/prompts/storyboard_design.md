@@ -1,1 +1,1 @@
-Write one scientific scene for each of the nine substeps, including objects, states, motion, labels, and an accuracy checklist. Do not invent a sequence the extract does not support.
+Write a different scientific scene for each of the nine substeps. Name the apparatus the source describes. Describe what moves. Do not reuse one generic cell for a different device.

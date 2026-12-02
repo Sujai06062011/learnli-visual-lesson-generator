@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from schemas.models import ChapterAnalysis, LessonContent, TopicOutline
@@ -10,15 +11,24 @@ from services.openai_client import complete
 
 _INSTRUCTIONS = """You write one visual lesson for a CBSE Grade 11 or 12 class.
 
-Use only the supplied topic and the extracted excerpts. Keep the scientific meaning of the extract.
+Use only the teaching text for this topic. Keep its scientific meaning and its place in the chapter. Do not pull in the neighbouring section to fill a step.
 
-Return exactly 3 main steps, each with exactly 3 substeps. Substep ids must be 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, in that order.
+Return exactly 3 main steps, each with exactly 3 substeps. Substep ids must be 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 3.1, 3.2, 3.3, in that order. The nine substeps must move from the idea, to how it works, to what the student can observe or calculate.
 
-Each substep needs a heading and a student-facing description of at least two sentences. Also fill the teacher explanation, the observation, the principle, and the source pages.
+Every heading is a short conceptual title, such as "Electron flow in the external circuit". A heading must not be a question number, an exercise question, or the first words of a question. The first substep is the introduction to the concept, not a problem to solve.
 
-The equation text may contain only relations present in the topic equations or the excerpts. If the extract does not isolate an equation, say so in equation_text and do not invent one.
+Each description is at least two student-facing sentences. Also fill the teacher explanation, the observation, the principle, and the source pages.
 
-Define only symbols that appear in that equation text. Add a real-world application and a misconception only when the extract supports them."""
+The equation text may contain only relations present in the topic equations or the teaching excerpts. If the extract does not isolate an equation, say so in equation_text and do not invent one.
+
+If the teaching text cannot support a ninth distinct point, say what is missing in that substep's teacher_explanation and stay inside the source. Do not invent an observation.
+
+Define only symbols that appear in that equation text."""
+
+_QUESTION_HEADING = re.compile(
+    r"^\s*(?:\d{1,2}\.\d{1,2}\s+)?(arrange|calculate|can you|consider|consult|define|depict|explain how|find|given the|how|predict|suggest|what|which|why|write)\b",
+    re.I,
+)
 
 
 def generate(topic: TopicOutline, analysis: ChapterAnalysis) -> LessonContent:
@@ -77,10 +87,15 @@ def _shape_errors(lesson: LessonContent) -> list[str]:
             errors.append(f"{step.title} has {len(step.substeps)} substeps")
         for substep in step.substeps:
             found.append(substep.id)
-            if len(substep.heading.strip()) < 3:
+            heading = substep.heading.strip()
+            if len(heading) < 3:
                 errors.append(f"{substep.id} has no heading")
+            if _QUESTION_HEADING.match(heading) or _QUESTION_HEADING.match(substep.description.strip()):
+                errors.append(f"{substep.id} uses an exercise question as teaching content")
             if len(substep.description.strip()) < 40:
                 errors.append(f"{substep.id} explanation is too short")
+        if _QUESTION_HEADING.match(step.title.strip()):
+            errors.append(f"main step '{step.title}' is an exercise question")
     if found != expected:
         errors.append(f"substep ids must be {expected}")
     if not lesson.equation_text.strip():

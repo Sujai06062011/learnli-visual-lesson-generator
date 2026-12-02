@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 
 from config import settings
-from schemas.models import SequenceAnimation, SymbolHelp, SymbolVisual, VisualSequence, VisualSequences, Storyboard
+from schemas.models import LessonContent, SequenceAnimation, SymbolHelp, SymbolVisual, VisualSequence, VisualSequences, Storyboard
 from schemas.openai_models import SvgPicture, SymbolSvgSet
 from services.openai_client import complete
 
@@ -24,11 +25,11 @@ Canvas:
 - Do not embed a GIF, PNG, JPEG, or any <image>. The visual must be SVG markup the lesson player can animate.
 
 Motion:
-- motions is required. Include a separate motion for every part that should move, including particle drifts and fades.
+- motions is required. At least one motion must move an object, using transform with a translate, or cx, cy, x, or y. A fade alone is not enough when the storyboard describes travel, flow, or a changing level.
+- Include a separate motion for every part that should move, including particles.
 - target_id is the element id, without a hash. Give every moving part a unique id.
-- property_name is a CSS/SVG property the browser can animate, such as opacity or transform.
-- start_value and end_value are the from and to values, such as "0.2" and "1", or "translate(0px, 0px)" and "translate(70px, 0px)".
-- The motions must show the change the storyboard describes: ions or electrons travelling, a needle moving, a level changing, or a transition from the initial state to the final state.
+- start_value and end_value are the from and to values, such as "translate(0px, 0px)" and "translate(90px, 0px)".
+- Draw this substep only. Do not reuse the layout of another substep, and do not substitute a generic zinc-copper cell for a different device named in the storyboard.
 - The lesson player plays, resets, and loops the motions list with the Web Animations API. Do not use CSS @keyframes, SMIL <animate>, a GIF, or a static picture in place of that motion."""
 
 
@@ -37,16 +38,30 @@ def generate(
     symbols: list[SymbolHelp],
     on_progress: Callable[[int, int, str, str], None] | None = None,
     frame_dir: Path | None = None,
+    lesson: LessonContent | None = None,
 ) -> VisualSequences:
     sequences: list[VisualSequence] = []
+    seen_layouts: list[str] = []
+    substeps = {
+        substep.id: substep
+        for step in (lesson.steps if lesson else [])
+        for substep in step.substeps
+    }
     for index, slot in enumerate(storyboard.slots):
         if on_progress:
             on_progress(index, len(storyboard.slots), slot.substep_id, slot.scene_title)
-        picture = _picture(storyboard, slot.substep_id, slot.model_dump(), "svg")
+        substep = substeps.get(slot.substep_id)
+        context = {
+            "substep_id": slot.substep_id,
+            "lesson_heading": substep.heading if substep else slot.scene_title,
+            "lesson_explanation": substep.description if substep else "",
+            "storyboard": slot.model_dump(),
+        }
+        picture = _picture(storyboard, slot.substep_id, context, "svg")
         sequence_id = f"visual-{slot.substep_id.replace('.', '-')}"
         svg = _normalise_svg(picture.svg)
         motions = _animations(picture.motions)
-        errors = _problems(sequence_id, svg, motions)
+        errors = _problems(sequence_id, svg, motions, seen_layouts)
         attempts = 0
         while errors and attempts < settings.max_review_attempts:
             attempts += 1
@@ -54,7 +69,7 @@ def generate(
                 storyboard,
                 slot.substep_id,
                 {
-                    "storyboard": slot.model_dump(),
+                    **context,
                     "rejected_svg": svg,
                     "validation_errors": errors,
                 },
@@ -62,11 +77,12 @@ def generate(
             )
             svg = _normalise_svg(picture.svg)
             motions = _animations(picture.motions)
-            errors = _problems(sequence_id, svg, motions)
+            errors = _problems(sequence_id, svg, motions, seen_layouts)
         if errors:
             raise RuntimeError(
                 f"OpenAI SVG for {storyboard.title} {slot.substep_id} failed validation: {'; '.join(errors)}"
             )
+        seen_layouts.append(_layout(svg))
         if frame_dir:
             destination = frame_dir / f"{slot.substep_id}.svg"
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -170,7 +186,25 @@ def _animations(motions) -> list[SequenceAnimation]:
     return animations
 
 
-def _problems(sequence_id: str, svg: str, animations: list[SequenceAnimation]) -> list[str]:
+def _layout(svg: str) -> str:
+    text = re.sub(r"<text\b[^>]*>.*?</text>", "<text/>", svg, flags=re.I | re.S)
+    text = re.sub(r'\s(?:id|transform|opacity)="[^"]*"', "", text)
+    text = re.sub(r">[^<]+<", "><", text)
+    return re.sub(r"\s+", " ", text)
+
+
+def _moves(animations: list[SequenceAnimation]) -> bool:
+    for animation in animations:
+        for frame in animation.keyframes:
+            for key, value in frame.items():
+                if key in {"transform", "cx", "cy", "x", "y", "x1", "x2", "y1", "y2", "d"}:
+                    return True
+                if "translate" in str(value):
+                    return True
+    return False
+
+
+def _problems(sequence_id: str, svg: str, animations: list[SequenceAnimation], seen_layouts: list[str] | None = None) -> list[str]:
     from pipeline.quality_checker import _check_svg
 
     lowered = svg.lower()
@@ -189,6 +223,10 @@ def _problems(sequence_id: str, svg: str, animations: list[SequenceAnimation]) -
         problems.append("motion must be in the motions list so the lesson player can run it")
     if not animations:
         problems.append("the picture has no motion")
+    elif not _moves(animations):
+        problems.append("the picture only fades; an object must move")
+    if seen_layouts and _layout(svg) in seen_layouts:
+        problems.append("this picture repeats another substep's layout")
     missing = [item.target for item in animations if item.target.startswith("#") and item.target[1:] not in svg]
     if missing:
         problems.append("motion targets missing from the SVG: " + ", ".join(missing))

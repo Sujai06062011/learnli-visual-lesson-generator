@@ -10,15 +10,17 @@ from services.openai_client import complete
 
 _INSTRUCTIONS = """You are the scientific storyboard artist for one visual lesson.
 
-Write one scene for every substep, in the same order as the lesson. Do not add or drop a scene. Each scene must say what the student sees at the start, what changes, and what the final frame holds.
+Write one scene for every substep, in the same order as the lesson. Do not add or drop a scene. Each of the nine scenes must show a different moment or a different part of the apparatus. Do not repeat one generic cell, beaker, or circuit for every substep.
 
-Describe real objects from the lesson: vessels, electrodes, meters, ions, arrows, labels, and measurements. Give positions in words a drawing model can follow, such as "left beaker" or "meter above the wire".
+Name the objects the source actually describes. A dry cell, a lead storage battery, a fuel cell, and a Daniell cell are different objects. Do not draw one of them as a substitute for another.
 
-The animation field must describe the motion, not a static caption. The accuracy checklist must say what would make the picture scientifically wrong.
+Each scene must say what the student sees at the start, what moves or changes, and what the final frame holds. The animation field must describe that movement, including what travels and in which direction. A fade with nothing moving is not enough.
 
-Use only the supplied lesson and topic extract. Do not invent a voltage, a colour change, or a product the extract does not support.
+The accuracy checklist must name the wrong components that would make this picture scientifically false.
 
-Fill the visual object as a short machine-readable summary of the same scene. Python will not replace your scene with its own sequence."""
+Use only the supplied lesson and topic extract. Do not invent a voltage, a colour change, or a product the extract does not support. Do not turn an exercise question into a scene.
+
+Fill visual.family with a short unique scene name for this substep. Python does not draw from that name."""
 
 
 def generate(topic: TopicOutline, lesson: LessonContent) -> Storyboard:
@@ -58,9 +60,17 @@ def _shape_errors(story: Storyboard, lesson: LessonContent) -> list[str]:
     errors: list[str] = []
     if found != expected:
         errors.append(f"scenes must be {expected}, received {found}")
+    seen_animation: set[str] = set()
+    seen_objects: set[str] = set()
     for slot in story.slots:
         if len(slot.animation.strip()) < 12:
             errors.append(f"{slot.substep_id} has no animation description")
         if not slot.objects:
             errors.append(f"{slot.substep_id} lists no objects")
+        animation_key = " ".join(slot.animation.lower().split())
+        object_key = "|".join(sorted(item.name.lower() for item in slot.objects))
+        if animation_key in seen_animation and object_key in seen_objects:
+            errors.append(f"{slot.substep_id} repeats an earlier scene")
+        seen_animation.add(animation_key)
+        seen_objects.add(object_key)
     return errors

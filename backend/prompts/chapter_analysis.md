@@ -1,1 +1,1 @@
-Identify the chapter title, sections, topics, experiments, equations, and visual-learning opportunities from the extracted PDF text. Quote excerpts into source paragraphs. Do not invent equations or observations.
+Identify one topic per numbered teaching section, in textbook order. Copy source paragraphs from teaching text only. Do not use exercise questions as titles, introductions, or explanations.

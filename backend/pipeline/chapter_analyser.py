@@ -13,11 +13,13 @@ from services.textutil import slug, squash
 
 _INSTRUCTIONS = """You are analysing one CBSE Grade 11 or 12 Physics or Chemistry chapter for a visual lesson.
 
-The user message is text extracted from the chapter PDF, with page numbers. Decide the chapter title, the sections, and every major visual-learning topic from that extract.
+The user message is text extracted from the chapter PDF. Each section is already split into teaching text, worked examples, and exercise questions.
 
-A topic may be a numbered section, or a classroom experiment or comparison that the extract supports even when it is not its own heading. Include the pages the topic uses.
+Decide the chapter title and one topic for each numbered teaching section, in the order the sections appear. A topic keeps that section's scope. Do not merge it with the next section, and do not start it with the previous section's questions.
 
-For each topic, copy short excerpts into source_paragraphs from the extract. Do not invent equations, numerical results, observations, or experiments that the extract does not support. Put those equations in the equations list using the extracted wording.
+Copy source_paragraphs only from Teaching text. Worked examples may be noted as examples. Lines under Exercise questions are not teaching content: do not copy them into source_paragraphs, definitions, or the topic title.
+
+Do not invent equations, numerical results, observations, or experiments. Put equations from the teaching text into the equations list using the extracted wording.
 
 Return every field of the schema. Use 0 for chapter_number or printed_page when the extract does not give one."""
 
@@ -111,21 +113,46 @@ def _source_packet(extracted: dict) -> str:
     lines = [
         f"Detected title: {extracted.get('chapter_title') or ''}",
         f"Detected chapter number: {extracted.get('chapter_number') or ''}",
+        "Teaching text is the only source for topics and lessons. Exercise questions are listed so you can see the boundary. Do not teach them.",
         "",
     ]
+    section = {"title": "Opening", "page": None, "concept": [], "examples": [], "exercises": []}
+    sections = [section]
     for page in extracted.get("pages") or []:
-        lines.append(f"## PDF page {page.get('page_number')} (printed {page.get('printed_page') or 'unknown'})")
-        for heading in page.get("headings") or []:
-            lines.append(f"Heading: {heading.get('text')}")
+        page_label = f"PDF page {page.get('page_number')} (printed {page.get('printed_page') or 'unknown'})"
+        blocks = page.get("blocks")
+        if not blocks:
+            text = (page.get("text") or "").strip()
+            if text:
+                section["concept"].append(f"[{page_label}] {text[:4000]}")
+            continue
+        for block in blocks:
+            role = block.get("role") or "concept"
+            text = squash(block.get("text") or "")
+            if not text or block.get("kind") == "marker":
+                continue
+            if role == "heading":
+                section = {"title": text, "page": page_label, "concept": [], "examples": [], "exercises": []}
+                sections.append(section)
+                continue
+            bucket = "exercises" if role == "exercise" else "examples" if role == "example" else "concept"
+            section[bucket].append(f"[{page_label}] {text}")
         for equation in page.get("equations") or []:
-            lines.append(f"Equation: {equation.get('expression')}")
-        for caption in page.get("figure_captions") or []:
-            lines.append(f"Caption: {caption}")
-        text = (page.get("text") or "").strip()
-        if len(text) > 1800:
-            text = text[:1800] + "…"
-        if text:
-            lines.append(text)
+            if equation.get("role") not in (None, "concept"):
+                continue
+            section["concept"].append(f"[{page_label}] Equation: {equation.get('expression')}")
+    for item in sections:
+        if not item["concept"] and not item["examples"] and not item["exercises"]:
+            continue
+        lines.append(f"## Section: {item['title']}")
+        if item["concept"]:
+            lines.append("Teaching text:")
+            lines.extend(item["concept"][:12])
+        if item["examples"]:
+            lines.append("Worked examples (illustrations, not the lesson introduction):")
+            lines.extend(item["examples"][:4])
+        if item["exercises"]:
+            lines.append("Exercise questions (do not use as a heading, introduction, or explanation):")
+            lines.extend(item["exercises"][:6])
         lines.append("")
-    packet = "\n".join(lines)
-    return packet[:120000]
+    return "\n".join(lines)[:120000]

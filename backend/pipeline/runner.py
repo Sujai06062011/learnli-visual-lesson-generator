@@ -208,6 +208,7 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
             lesson.symbols,
             on_progress=_svg_progress,
             frame_dir=workspace / "svg" / "frames" / topic.id,
+            lesson=lesson,
         )
         svg_generator.save_visuals(visuals, svg_path)
         _topic_stage(job_id, topic, "svg", "completed", "Nine OpenAI visuals written")

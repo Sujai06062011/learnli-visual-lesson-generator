@@ -59,7 +59,7 @@ def complete(
     effort = settings.reasoning_effort(family)
     started = time.perf_counter()
     try:
-        parsed, input_tokens, output_tokens = _parse(
+        parsed, input_tokens, output_tokens, response_id = _parse(
             key, model, schema, instructions, user_text, timeout, effort
         )
     except MissingApiKey:
@@ -68,7 +68,7 @@ def complete(
         if effort and _reasoning_unsupported(exc):
             logger.warning("OpenAI %s rejected reasoning effort %s; retrying without it", stage, effort)
             try:
-                parsed, input_tokens, output_tokens = _parse(
+                parsed, input_tokens, output_tokens, response_id = _parse(
                     key, model, schema, instructions, user_text, timeout, None
                 )
                 effort = None
@@ -87,6 +87,7 @@ def complete(
                     output_tokens=output_tokens,
                     error="",
                     reasoning_effort="",
+                    response_id=response_id,
                 )
                 return parsed
         if isinstance(exc, MissingApiKey):
@@ -103,6 +104,7 @@ def complete(
             output_tokens=None,
             error=safe[:500],
             reasoning_effort=effort or "",
+            response_id="",
         )
         raise RuntimeError(f"OpenAI {stage} failed: {safe[:500]}") from exc
     _record(
@@ -116,6 +118,7 @@ def complete(
         output_tokens=output_tokens,
         error="",
         reasoning_effort=effort or "",
+        response_id=response_id,
     )
     return parsed
 
@@ -139,7 +142,12 @@ def _parse(key, model, schema, instructions, user_text, timeout, effort: str | N
     if parsed is None:
         raise RuntimeError("The response had no structured output.")
     usage = getattr(response, "usage", None)
-    return parsed, getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None)
+    return (
+        parsed,
+        getattr(usage, "input_tokens", None),
+        getattr(usage, "output_tokens", None),
+        str(getattr(response, "id", "") or ""),
+    )
 
 
 def _family(stage: str) -> str:
@@ -179,12 +187,14 @@ def _record(
     output_tokens: int | None,
     error: str,
     reasoning_effort: str = "",
+    response_id: str = "",
 ) -> None:
     row = {
         "stage": stage,
         "topic": topic,
         "substep": substep,
         "model": model,
+        "response_id": response_id,
         "reasoning_effort": reasoning_effort,
         "status": status,
         "duration_ms": duration_ms,

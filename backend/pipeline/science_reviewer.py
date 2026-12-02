@@ -11,7 +11,11 @@ from services.openai_client import complete
 
 _REVIEW = """You are the scientific reviewer for a CBSE visual lesson.
 
-Compare the lesson and the storyboard with the extracted topic. Check equations, the direction of any electron or ion motion, labels, and whether an experiment described in a scene is actually in the extract.
+Compare the lesson and the storyboard with the extracted teaching text. Check equations, the direction of any electron or ion motion, labels, and whether an experiment described in a scene is actually in the extract.
+
+Reject a lesson whose introduction or heading is an exercise question, a question number, or text from the neighbouring section.
+Reject a storyboard that uses one generic apparatus for different devices, or that repeats the same scene for substeps that teach different ideas.
+Reject a scene whose only change is a fade when the concept needs something to move.
 
 Return APPROVED only when no high-severity issue remains.
 Return NEEDS_REVISION when a specific correction can fix the lesson.

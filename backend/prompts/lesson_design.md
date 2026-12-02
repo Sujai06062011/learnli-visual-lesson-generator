@@ -1,1 +1,1 @@
-Write a 3 by 3 lesson from the extracted topic only. Keep substep ids 1.1 through 3.3. Do not invent equations.
+Write a 3 by 3 lesson from this section's teaching text. Headings are conceptual titles. The introduction is not an exercise question. Do not borrow the neighbouring section to fill a slot.

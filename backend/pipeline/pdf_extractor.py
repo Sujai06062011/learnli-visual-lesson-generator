@@ -255,8 +255,9 @@ def extract(path: Path, output_dir: Path, on_page=None) -> dict:
     try:
         if document.needs_pass or document.is_encrypted:
             raise PdfRejected("This PDF is encrypted. Upload a chapter file that does not require a password.")
+        mode = "concept"
         for index, page in enumerate(document):
-            payload, page_warnings, replaced = _extract_page(document, page, index + 1, image_dir)
+            payload, page_warnings, replaced, mode = _extract_page(document, page, index + 1, image_dir, mode)
             pages.append(payload)
             warnings.extend(page_warnings)
             arrow_replaced = arrow_replaced or replaced
@@ -338,12 +339,46 @@ def _heading_groups(lines: list[dict], height: float) -> list[dict]:
     return headings
 
 
+def _marker_role(text: str) -> str | None:
+    cleaned = squash(text).lower().rstrip(":")
+    if cleaned.startswith("example"):
+        return "example"
+    if cleaned.startswith("solution"):
+        return "example"
+    if cleaned.startswith("intext") or cleaned.startswith("exercise") or cleaned.startswith("answer"):
+        return "exercise"
+    if cleaned.startswith("summary"):
+        return "summary"
+    if is_boilerplate_heading(text):
+        return "summary"
+    return None
+
+
+def _is_exercise_line(text: str) -> bool:
+    """A numbered problem in the body, not a section heading."""
+    if not re.match(r"^\d{1,2}\.\d{1,2}\s+\S", text):
+        return False
+    if re.match(r"^\d{1,2}\.\d{1,2}\.\d+\s+", text):
+        return False
+    rest = re.sub(r"^\d{1,2}\.\d{1,2}\s+", "", text)
+    if text.rstrip().endswith("?"):
+        return True
+    return bool(
+        re.match(
+            r"(arrange|calculate|can you|consider|consult|define|depict|explain|find|given|how|predict|suggest|what|which|why|write)\b",
+            rest,
+            re.I,
+        )
+    )
+
+
 def _extract_page(
     document: pymupdf.Document,
     page: pymupdf.Page,
     page_number: int,
     image_dir: Path,
-) -> tuple[dict, list[dict], bool]:
+    mode: str = "concept",
+) -> tuple[dict, list[dict], bool, str]:
     spans = _spans(page)
     lines = _lines(spans)
     height = page.rect.height
@@ -355,7 +390,9 @@ def _extract_page(
     equations: list[dict] = []
     captions: list[str] = []
     diagram_labels: list[str] = []
+    blocks: list[dict] = []
     paragraph: list[str] = []
+    paragraph_role = mode
 
     def flush() -> None:
         if not paragraph:
@@ -363,29 +400,45 @@ def _extract_page(
         text = squash(" ".join(paragraph))
         text = re.sub(r"(\w)-\s+(\w)", r"\1\2", text)
         if text:
-            body.append(text)
+            blocks.append({"role": paragraph_role, "text": text})
+            if paragraph_role == "concept":
+                body.append(text)
         paragraph.clear()
 
     for line in lines:
         if _is_footer(line, height):
             continue
+        text = line["text"]
         if line["size"] >= 12.8 and line["y"] < height - 80:
             flush()
+            marker = _marker_role(text)
+            if marker:
+                mode = marker
+                paragraph_role = mode
+                blocks.append({"role": mode, "text": text, "kind": "marker"})
+            elif not is_boilerplate_heading(text):
+                mode = "concept"
+                paragraph_role = mode
+                blocks.append({"role": "heading", "text": text})
             continue
-        text = line["text"]
+        if mode == "concept" and _is_exercise_line(text):
+            flush()
+            mode = "exercise"
+            paragraph_role = mode
         if text.lower().startswith(("fig.", "fig ", "figure")):
             flush()
             captions.append(text)
             continue
-        if looks_like_equation(text):
+        if looks_like_equation(text) and mode == "concept":
             flush()
-            equations.append({"expression": text.replace("®", "→"), "context": text})
+            equations.append({"expression": text.replace("®", "→"), "context": text, "role": mode})
             continue
-        if line["size"] <= 9.15 and len(text) < 48:
+        if line["size"] <= 9.15 and len(text) < 48 and mode == "concept":
             diagram_labels.append(text)
             continue
-        if line["size"] < 9.2:
+        if line["size"] < 9.2 and mode == "concept":
             continue
+        paragraph_role = mode
         paragraph.append(text)
     flush()
 
@@ -423,10 +476,12 @@ def _extract_page(
             "image_references": images,
             "figure_captions": captions,
             "diagram_labels": diagram_labels,
+            "blocks": blocks,
             "warnings": [item["message"] for item in warnings if item.get("page") == page_number],
         },
         warnings,
         replaced,
+        mode,
     )
 
 

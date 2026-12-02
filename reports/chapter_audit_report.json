@@ -1,0 +1,668 @@
+{
+  "source": "generated chapter package, generation_mode source_structured",
+  "topics": [
+    {
+      "topic": "2.1 Electrochemical Cells",
+      "generation_mode": "source_structured",
+      "review_status": "APPROVED",
+      "introduction": "We had studied the construction and functioning of Daniell cell (Fig. (p. 32)",
+      "first_heading": "We had studied the construction and functioning",
+      "question_like_headings": [
+        {
+          "id": "2.3",
+          "heading": "2.2(a)] and increased slowly, we find that",
+          "description": "2.2(a)] and increased slowly, we find that the reaction continues to take place till the opposing voltage reaches the value 1.1 V [Fig. (p. 32)"
+        },
+        {
+          "id": "3.1",
+          "heading": "2.2(b)] when, the reaction stops altogether and",
+          "description": "2.2(b)] when, the reaction stops altogether and no current flows through the cell. (p. 32)"
+        }
+      ],
+      "all_headings": [
+        "1.1 We had studied the construction and functioning",
+        "1.2 This cell converts the chemical energy liberated",
+        "1.3 (2.1) to electrical energy and has an",
+        "2.1 Such a device is called a galvanic",
+        "2.2 If an external opposite potential is applied",
+        "2.3 2.2(a)] and increased slowly, we find that",
+        "3.1 2.2(b)] when, the reaction stops altogether and",
+        "3.2 Any further increase in the external potential",
+        "3.3 It now functions as anelectrolytic cell, a"
+      ],
+      "equation_text": "Zn(s) + Cu (aq)\u2192Zn (aq) + Cu(s)\nE =1.1V\nWhen E = 1.1 V",
+      "storyboard_family": [
+        "galvanic"
+      ],
+      "svg_count": 9,
+      "spatial_with_spatial_motion": 0,
+      "animation_properties": [
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ]
+      ]
+    },
+    {
+      "topic": "2.2 Galvanic Cells",
+      "generation_mode": "source_structured",
+      "review_status": "APPROVED",
+      "introduction": "As mentioned earlier a galvanic cell is an electrochemical cell that converts the chemical energy of a spontaneous redox reaction into electrical energy. In this device theGibbs energyof the spontaneous redox reaction is converted into electrical work which may be used for running a motor or other electrical gadgets li",
+      "first_heading": "As mentioned earlier a galvanic cell is",
+      "question_like_headings": [
+        {
+          "id": "3.1",
+          "heading": "2 The standard hydrogen electrode consists of",
+          "description": "2 The standard hydrogen electrode consists of a platinum electrode coated with platinum black. The electrode is dipped in an acidic solution and pure hydrogen gas is bubbled through it. The concentration of both the reduced and oxidised for"
+        }
+      ],
+      "all_headings": [
+        "1.1 As mentioned earlier a galvanic cell is",
+        "1.2 These two portions of the cell are",
+        "1.3 Sometimes, both the electrodes dip in the",
+        "2.1 According to IUPAC convention, standard reduction\u2026",
+        "2.2 The cell potentialis the difference between the",
+        "2.3 (2.6) It can be seen that the",
+        "3.1 2 The standard hydrogen electrode consists of",
+        "3.2 AsE for standard hydrogen electrode is zero",
+        "3.3 The negative value of the standard electrode"
+      ],
+      "equation_text": "Zn(s) + Cu (aq)\u2192Zn (aq) + Cu(s)\n(i) Cu + 2e \u2192Cu(s) (reduction half reaction) (2.2)\n(ii) Zn(s)\u2192Zn + 2e\nCu(s) + 2Ag (aq)\u00be\u2192Cu (aq) + 2 Ag(s)\nCathode (reduction): 2Ag (aq) + 2e \u21922Ag(s)\nAnode (oxidation): Cu(s)\u2192Cu (aq) + 2e",
+      "storyboard_family": [
+        "galvanic"
+      ],
+      "svg_count": 9,
+      "spatial_with_spatial_motion": 3,
+      "animation_properties": [
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ]
+      ]
+    },
+    {
+      "topic": "2.3 Nernst Equation",
+      "generation_mode": "source_structured",
+      "review_status": "APPROVED",
+      "introduction": "The standard electrode potentials are very important and we can extract a lot of useful information from them. The values of standard electrode potentials for some selected half-cell reduction reactions are given in Table 2.1. If the standard electrode potential of an electrode is greater than zero then its reduced for",
+      "first_heading": "The standard electrode potentials are very important",
+      "question_like_headings": [
+        {
+          "id": "2.3",
+          "heading": "Represent the cell in which the following",
+          "description": "Represent the cell in which the following reaction takes place The cell can be written as Mg\u00faMg (0.130M) Ag (0.0001M) Ag \u00fa\u00fa \u00fa RT Mg ) 2.3.1 Equilibrium If the circuit in Daniell cell (Fig. (pp. 36\u201340)"
+        },
+        {
+          "id": "3.2",
+          "heading": "2.3.2 ElectroElectrical work done in one second",
+          "description": "2.3.2 ElectroElectrical work done in one second is equal to electrical potential chemical multiplied by total charge passed. If we want to obtain maximum work Cell and from a galvanic cell then charge has to be passed reversibly. The Gibbs "
+        },
+        {
+          "id": "3.3",
+          "heading": "From the latter we can calculate equilibrium",
+          "description": "From the latter we can calculate equilibrium constant by the equation: The standard electrode potential for Daniell cell is 1.1V. Calculate the standard Gibbs energy for the reaction: (pp. 36\u201340)"
+        }
+      ],
+      "all_headings": [
+        "1.1 The standard electrode potentials are very important",
+        "1.2 It may be seen that as we",
+        "1.3 the species involved in the electrode reaction",
+        "2.1 \u2192 F (g) + 2e 2F 2.87",
+        "2.2 \u2013 ln ( ) ( ) [Cu",
+        "2.3 Represent the cell in which the following",
+        "3.1 After some time, we shall note that",
+        "3.2 2.3.2 ElectroElectrical work done in one second",
+        "3.3 From the latter we can calculate equilibrium"
+      ],
+      "equation_text": "With half-cell reaction: \u00bd Br (aq) + e \u2192Br (aq)\nM (aq) + ne \u2192M(s)\nReaction (Oxidised form + ne \u2192Reduced form) E /V\n2H O + 2e \u2192 (g) + 2OH (aq)\nMg + 2e \u2192Mg(s)\nE = E \u2013 ln",
+      "storyboard_family": [
+        "nernst"
+      ],
+      "svg_count": 9,
+      "spatial_with_spatial_motion": 0,
+      "animation_properties": [
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity",
+          "opacity"
+        ]
+      ]
+    },
+    {
+      "topic": "2.4 Conductance of Electrolytic Solutions",
+      "generation_mode": "source_structured",
+      "review_status": "APPROVED",
+      "introduction": "2.4 Calculate the potential of hydrogen electrode in contact with a solution whose pH is 10. 2.5 Calculate the emf of the cell in which the following reaction takes place: 2.6 The cell in which the following reaction occurs: ( ) ( ) ( ) ( E 2Fe aq + 2I aq 2Fe aq I has = 0.236 V at 298 K. (pp. 41\u201350)",
+      "first_heading": "2.4 Calculate the potential of hydrogen electrode",
+      "question_like_headings": [
+        {
+          "id": "1.1",
+          "heading": "2.4 Calculate the potential of hydrogen electrode",
+          "description": "2.4 Calculate the potential of hydrogen electrode in contact with a solution whose pH is 10. 2.5 Calculate the emf of the cell in which the following reaction takes place: 2.6 The cell in which the following reaction occurs: ( ) ( ) ( ) ( E"
+        }
+      ],
+      "all_headings": [
+        "1.1 2.4 Calculate the potential of hydrogen electrode",
+        "1.2 The inverse of resistivity, calledconductivity(specific\u2026",
+        "1.3 The electronic conductance depends on (i) the",
+        "2.1 Two different types of conductivity cells. Platinized",
+        "2.2 The Wheatstone bridgeis fed by an oscillator",
+        "2.3 If the resistance of the same cell",
+        "3.1 This is because the total volume,V, of",
+        "3.2 It can be seen that it is",
+        "3.3 At any concentration , if\u03b1is the degree"
+      ],
+      "equation_text": "Ni(s) + 2Ag (0.002 M)\u2192Ni (0.160 M) + 2Ag(s)\nGiven that E = 1.05 V\nR \u00b5 or =\u03c1\n\u03a9m = 100 cm or 1 cm = 0.01 m\nMolar conductivity = =\n1 mol m = 1000(L/m ) \u00d7 molarity (mol/L), and hence",
+      "storyboard_family": [
+        "conductivity"
+      ],
+      "svg_count": 9,
+      "spatial_with_spatial_motion": 6,
+      "animation_properties": [
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ]
+      ]
+    },
+    {
+      "topic": "2.5 Electrolytic Cells and Electrolysis",
+      "generation_mode": "source_structured",
+      "review_status": "APPROVED",
+      "introduction": "2.7 Why does the conductivity of a solution decrease with dilution? \u039b 2.8 Suggest a way to determine the value of water. 2.9The molar conductivity of 0.025 mol L methanoic acid is 46.1 S cm mol . (pp. 51\u201353)",
+      "first_heading": "2.7 Why does the conductivity of a",
+      "question_like_headings": [
+        {
+          "id": "1.1",
+          "heading": "2.7 Why does the conductivity of a",
+          "description": "2.7 Why does the conductivity of a solution decrease with dilution? \u039b 2.8 Suggest a way to determine the value of water. 2.9The molar conductivity of 0.025 mol L methanoic acid is 46.1 S cm mol . (pp. 51\u201353)"
+        },
+        {
+          "id": "2.3",
+          "heading": "What is the mass of copper deposited",
+          "description": "What is the mass of copper deposited at the cathode? = 600 s charge = current\u00d7time = 1.5 A 600 s = 900 C \u00d7 According to the reaction: We require 2F or 2\u00d796487 C to deposit 1 mol or 63 g of Cu. (pp. 51\u201353)"
+        }
+      ],
+      "all_headings": [
+        "1.1 2.7 Why does the conductivity of a",
+        "1.2 in the laboratory and the chemical industry",
+        "1.3 The impure copper is made an anode",
+        "2.1 There were no constant current sources available",
+        "2.2 Therefore, the charge on one mole of",
+        "2.3 What is the mass of copper deposited",
+        "3.1 Thus, the products of electrolysis may be",
+        "3.2 At the cathode there is competition between",
+        "3.3 Thus, the net reactions may be summarised"
+      ],
+      "equation_text": "Cu (aq) + 2e \u2192Cu (s)\nCu(s)\u2192Cu (s) + 2e\nQ=It\nAg (aq) + e \u2192Ag(s)\nN \u00d71.6021\u00d710 C = 6.02 10 mol 1.6021 \u00d7 10\nC = 96487 C mol",
+      "storyboard_family": [
+        "electrolysis"
+      ],
+      "svg_count": 9,
+      "spatial_with_spatial_motion": 3,
+      "animation_properties": [
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ]
+      ]
+    },
+    {
+      "topic": "2.6 Batteries",
+      "generation_mode": "source_structured",
+      "review_status": "APPROVED",
+      "introduction": "For dilute sulphuric acid, reaction (2.38) is preferred but at higher concentrations of H SO , reaction (2.39) is preferred. 2.10 If a current of 0.5 ampere flows through a metallic wire for 2 hours, then how many electrons would flow through the wire? 2.11 Suggest a list of metals that are extracted electrolytically. ",
+      "first_heading": "For dilute sulphuric acid, reaction (2.38) is",
+      "question_like_headings": [
+        {
+          "id": "1.2",
+          "heading": "What is the quantity of electricity in",
+          "description": "What is the quantity of electricity in coulombs needed to reduce 1 mol of Cr O ? Any battery (actually it may have one or more than one cell connected in series) or cell that we use as a source of electrical energy is basically a galvanic c"
+        },
+        {
+          "id": "1.3",
+          "heading": "2.6.1 Primary In the primary batteries, the",
+          "description": "2.6.1 Primary In the primary batteries, the reaction occurs only once and after use Batteries over a period of time battery becomes dead and cannot be reused again. The most familiar example of this type is the dry cell (known as Leclanche "
+        },
+        {
+          "id": "3.2",
+          "heading": "2.6.2 Secondary A secondary cell after use",
+          "description": "2.6.2 Secondary A secondary cell after use can be recharged by passing current Batteries through it in the opposite direction so that it can be used again. A good secondary cell can undergo a large number of discharging and charging cycles."
+        },
+        {
+          "id": "3.3",
+          "heading": "2.10) commonly used in automobiles and invertors",
+          "description": "2.10) commonly used in automobiles and invertors. It consists of a lead anode and a grid of lead packed with lead dioxide (PbO ) as cathode. A 38% solution of sulphuric acid is used as an electrolyte. (pp. 54\u201355)"
+        }
+      ],
+      "all_headings": [
+        "1.1 For dilute sulphuric acid, reaction (2.38) is",
+        "1.2 What is the quantity of electricity in",
+        "1.3 2.6.1 Primary In the primary batteries, the",
+        "2.1 The space between the electrodes is filled",
+        "2.2 Ammonia produced in the reaction forms a",
+        "2.3 consists of zinc \u2013 mercury amalgam as",
+        "3.1 Commonly used involve any ion in solution",
+        "3.2 2.6.2 Secondary A secondary cell after use",
+        "3.3 2.10) commonly used in automobiles and invertors"
+      ],
+      "equation_text": "2.12 Consider the reaction: Cr O + 14H + 6e \u21922Cr + 7H O\nAnode: Zn(s)\u00be\u2192Zn + 2e\nCathode: MnO + NH + e \u00be\u2192MnO(OH) + NH\nAnode: Zn(Hg) + 2OH \u00be\u2192ZnO(s) + H O + 2e\nCathode: HgO + H O + 2e \u00be\u2192Hg(l) + 2OH\nZn(Hg) + HgO(s)\u00be\u2192ZnO(s) + Hg(l)",
+      "storyboard_family": [
+        "battery"
+      ],
+      "svg_count": 9,
+      "spatial_with_spatial_motion": 3,
+      "animation_properties": [
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ]
+      ]
+    },
+    {
+      "topic": "2.7 Fuel Cells",
+      "generation_mode": "source_structured",
+      "review_status": "APPROVED",
+      "introduction": "Another important secondary cell is the nickel-cadmium cell (Fig. 2.11) which has longer life than the lead storage cell but (p. 56)",
+      "first_heading": "Another important secondary cell is the nickel-cadmium",
+      "question_like_headings": [],
+      "all_headings": [
+        "1.1 Another important secondary cell is the nickel-cadmium",
+        "1.2 A rechargeable We shall not go into",
+        "1.3 Production of electricity by thermal plants is",
+        "2.1 This is then used to run a",
+        "2.2 It is now possible to make such",
+        "2.3 One of the most successful fuel cells",
+        "3.1 The water vapours produced during the reaction",
+        "3.2 Catalysts like finely divided platinum or palladium",
+        "3.3 The cell runs continuously as long as"
+      ],
+      "equation_text": "Cd (s) + 2Ni(OH) \u2192CdO (s) + 2Ni(OH) (s) + H O (l )\nCathode: O (g) + 2H O(l) + 4e \u00be\u21924OH (aq)\nAnode: 2H (g) + 4OH (aq)\u00be\u21924H O(l) + 4e\n2H (g) + O (g)\u00be\u21922H O(l )",
+      "storyboard_family": [
+        "fuel"
+      ],
+      "svg_count": 9,
+      "spatial_with_spatial_motion": 0,
+      "animation_properties": [
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ]
+      ]
+    },
+    {
+      "topic": "2.8 Corrosion",
+      "generation_mode": "source_structured",
+      "review_status": "APPROVED",
+      "introduction": "to thermal plants whose efficiency is about 40%. There has been tremendous progress in the development of new electrode materials, better catalysts and electrolytes for increasing the efficiency of fuel cells. These have been used in automobiles on an experimental basis. (pp. 57\u201360)",
+      "first_heading": "to thermal plants whose efficiency is about",
+      "question_like_headings": [
+        {
+          "id": "3.1",
+          "heading": "2.3 Depict the galvanic cell in which",
+          "description": "2.3 Depict the galvanic cell in which the reaction (i) Which of the electrode is negatively charged? (ii) The carriers of the current in the cell. (pp. 57\u201360)"
+        },
+        {
+          "id": "3.2",
+          "heading": "2.8 The conductivity of 0.20 M solution",
+          "description": "2.8 The conductivity of 0.20 M solution of KCl at 298 K is 0.0248 S cm . 2.9 The resistance of a conductivity cell containing 0.001M KCl solution at 298 K is 1500\u03a9. What is the cell constant if conductivity of 0.001M KCl solution at 298 K i"
+        },
+        {
+          "id": "3.3",
+          "heading": "What mass of Ni is deposited at",
+          "description": "What mass of Ni is deposited at the cathode? 2.16 Three electrolytic cells A,B,C containing solutions of ZnSO , AgNO and CuSO , respectively are connected in series. A steady current of 1.5 amperes was passed through them until 1.45 g of si"
+        }
+      ],
+      "all_headings": [
+        "1.1 to thermal plants whose efficiency is about",
+        "1.2 The chemistry of corrosion is quite complex",
+        "1.3 Another simple method is to cover the",
+        "2.1 This is leading to a rise in",
+        "2.2 Thus an important component of the electrochemical",
+        "2.3 Kohlrausch found that molar conductivity at infinite",
+        "3.1 2.3 Depict the galvanic cell in which",
+        "3.2 2.8 The conductivity of 0.20 M solution",
+        "3.3 What mass of Ni is deposited at"
+      ],
+      "equation_text": "Oxidation: Fe (s)\u2192Fe (aq) +2e\nReduction: O (g) + 4H (aq) +4e \u21922H O(l)\noxidation: 2Fe (aq) + 2H O(l) + \u00bdO (g)\u2192Fe O (s) + 4H (aq)\nAnode: 2 Fe (s)\u00be\u21922 Fe + 4 e\nCathode: O (g) + 4 H (aq) + 4 e \u00be\u21922 H O (l)\ndefined by = k/c where is the concentration. Conductivity decreases but molar",
+      "storyboard_family": [
+        "corrosion"
+      ],
+      "svg_count": 9,
+      "spatial_with_spatial_motion": 3,
+      "animation_properties": [
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity"
+        ],
+        [
+          "opacity",
+          "opacity",
+          "transform",
+          "transform"
+        ]
+      ]
+    }
+  ]
+}

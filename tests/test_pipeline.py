@@ -73,10 +73,10 @@ def _story(topic_id: str = "conductivity") -> Storyboard:
                     scene_title=f"Scene {step}.{sub}",
                     learning_objective="See which solution conducts.",
                     scientific_explanation="Salt solution has mobile ions.",
-                    objects=[{"name": "Beaker", "role": "solution"}],
-                    initial_state="Four beakers are still.",
+                    objects=[{"name": f"Beaker {step}.{sub}", "role": "solution"}],
+                    initial_state=f"Beaker {step}.{sub} is still.",
                     final_state="The salt beaker's meter is lit.",
-                    animation="Ions drift toward the plates in the salt solution.",
+                    animation=f"Ions in beaker {step}.{sub} drift toward the plates.",
                     narration="Watch the salt solution.",
                     expected_observation="The salt meter responds.",
                     visual=_visual(),
@@ -86,11 +86,21 @@ def _story(topic_id: str = "conductivity") -> Storyboard:
 
 
 def _svg(substep: str) -> str:
+    offset = int(substep.replace(".", ""))
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="680" height="420" viewBox="0 0 680 420">'
-        f'<text id="label-{substep}" x="48" y="64" font-size="18">Solution {substep}</text>'
-        f'<circle id="ion-{substep}" cx="180" cy="200" r="8" fill="#0F6E6B"/>'
+        f'<text id="label-{substep}" x="{40 + offset}" y="64" font-size="18">Solution {substep}</text>'
+        f'<circle id="ion-{substep}" cx="{100 + offset * 12}" cy="{140 + offset * 4}" r="8" fill="#0F6E6B"/>'
         f"</svg>"
+    )
+
+
+def _motion(substep: str) -> SvgMotion:
+    return SvgMotion(
+        target_id=f"ion-{substep}",
+        property_name="transform",
+        start_value="translate(0px, 0px)",
+        end_value=f"translate({40 + int(substep.replace('.', ''))}px, 0px)",
     )
 
 
@@ -105,6 +115,22 @@ def test_extractor_reads_the_chapter_text(tmp_path: Path):
     assert extracted["chapter_title"] == "Electrochemistry"
     assert any("Nernst" in heading for heading in headings)
     assert any("Galvanic" in heading for heading in headings)
+    exercises = [
+        block["text"]
+        for page in extracted["pages"]
+        for block in page["blocks"]
+        if block["role"] == "exercise"
+    ]
+    concept = "\n".join(page["text"] for page in extracted["pages"])
+    assert any("Calculate the potential of hydrogen electrode" in item for item in exercises)
+    assert "Calculate the potential of hydrogen electrode" not in concept
+    packet = chapter_analyser._source_packet(extracted)
+    question = "Calculate the potential of hydrogen electrode"
+    position = packet.find(question)
+    assert position > 0
+    before = packet[max(0, position - 500) : position]
+    assert "Exercise questions" in before
+    assert "Teaching text:" not in before.split("Exercise questions")[-1]
 
 
 def test_topics_come_from_the_model_response(monkeypatch, tmp_path: Path):
@@ -148,7 +174,7 @@ def test_lesson_storyboard_review_and_svgs_call_the_client(monkeypatch, tmp_path
         if stage == "svg":
             return SvgPicture(
                 svg=_svg(substep),
-                motions=[SvgMotion(target_id=f"ion-{substep}", property_name="opacity", start_value="0.2", end_value="1")],
+                motions=[_motion(substep)],
             )
         if stage == "svg-symbols":
             return SymbolSvgSet(symbols=[])
@@ -186,7 +212,7 @@ def test_a_rejected_svg_is_sent_back_and_not_drawn_locally(monkeypatch):
             return SvgPicture(svg="<svg></svg>", motions=[])
         return SvgPicture(
             svg=_svg(substep),
-            motions=[SvgMotion(target_id=f"ion-{substep}", property_name="opacity", start_value="0.2", end_value="1")],
+            motions=[_motion(substep)],
         )
 
     monkeypatch.setattr("pipeline.svg_generator.complete", fake_complete)
@@ -285,6 +311,13 @@ def test_an_embedded_gif_is_sent_back_for_correction():
     svg = '<svg width="680" height="420" viewBox="0 0 680 420"><image href="cell.gif"/></svg>'
     problems = _problems("visual-1-1", svg, [SequenceAnimation(target="#ion", keyframes=[{"opacity": "0"}, {"opacity": "1"}])])
     assert any("GIF" in problem or "image" in problem for problem in problems)
+
+
+def test_an_exercise_question_is_rejected_as_a_heading():
+    lesson = _lesson()
+    lesson.steps[0].substeps[0].heading = "2.4 Calculate the potential of hydrogen electrode"
+    errors = content_generator._shape_errors(lesson)
+    assert any("exercise question" in error for error in errors)
 
 
 def test_missing_api_key_is_an_error(monkeypatch):
