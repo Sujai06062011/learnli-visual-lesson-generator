@@ -20,6 +20,10 @@ from services.textutil import slug
 logger = logging.getLogger("learnli.archive")
 
 _ALLOWED_SUFFIXES = {".pdf", ".json", ".html", ".zip"}
+_BOARDS = {
+    "cbse": ("CBSE", "national"),
+    "icse": ("ICSE", "national"),
+}
 Request = Callable[..., Any]
 
 
@@ -35,7 +39,9 @@ def sync_job(job_id: str, request: Request | None = None) -> None:
         return
     analysis = chapter_analyser.load_analysis(analysis_path)
     call = request or _http
-    prefix = storage_prefix(analysis.grade or job["grade"], analysis.subject or job["subject"], analysis.chapter_number, analysis.chapter_title)
+    grade = str(analysis.grade or job["grade"])
+    subject = str(analysis.subject or job["subject"])
+    subject_id, prefix, stored_chapter_key = _place(call, "cbse", grade, subject, analysis.chapter_number, analysis.chapter_title)
     pdf_object = f"{prefix}/source.pdf"
     analysis_object = f"{prefix}/chapter-analysis.json"
     pdf_path = workspace / "input" / "chapter.pdf"
@@ -45,11 +51,10 @@ def sync_job(job_id: str, request: Request | None = None) -> None:
     chapter = _upsert(
         call,
         "chapters",
-        "chapter_key",
+        "subject_id,chapter_key",
         {
-            "chapter_key": chapter_key(analysis.grade or job["grade"], analysis.subject or job["subject"], analysis.chapter_number, analysis.chapter_title),
-            "grade": str(analysis.grade or job["grade"]),
-            "subject": analysis.subject or job["subject"],
+            "subject_id": subject_id,
+            "chapter_key": stored_chapter_key,
             "chapter_number": analysis.chapter_number,
             "title": analysis.chapter_title,
             "source_filename": job.get("filename") or "",
@@ -100,16 +105,31 @@ def sync_job(job_id: str, request: Request | None = None) -> None:
     repository.add_event(job_id, "Saved this chapter to the library.", stage_id="package")
 
 
-def list_chapters(grade: str, subject: str, request: Request | None = None) -> list[dict[str, Any]]:
+def list_chapters(grade: str, subject: str, board: str = "cbse", request: Request | None = None) -> list[dict[str, Any]]:
     if not settings.archive_enabled:
         return []
     call = request or _http
+    board_row = _first(call, f"/rest/v1/boards?board_key=eq.{_query(slug(board))}&select=id")
+    if board_row is None:
+        return []
+    grade_row = _first(
+        call,
+        f"/rest/v1/grades?board_id=eq.{board_row['id']}&grade_key=eq.{_query(grade_key(grade))}&select=id",
+    )
+    if grade_row is None:
+        return []
+    subject_row = _first(
+        call,
+        f"/rest/v1/subjects?grade_id=eq.{grade_row['id']}&subject_key=eq.{_query(slug(subject))}&select=id",
+    )
+    if subject_row is None:
+        return []
     rows = _request(
         call,
         "GET",
         "/rest/v1/chapters"
-        f"?grade=eq.{_query(grade)}&subject=eq.{_query(subject)}"
-        "&select=id,chapter_key,grade,subject,chapter_number,title,page_count,updated_at,"
+        f"?subject_id=eq.{subject_row['id']}"
+        "&select=id,chapter_key,chapter_number,title,page_count,updated_at,"
         "topics(topic_key,title,position,status,zip_path)"
         "&order=chapter_number.asc.nullslast,title.asc",
     )
@@ -134,25 +154,80 @@ def download(object_path: str, request: Request | None = None) -> tuple[bytes, s
     return content, media, name
 
 
-def chapter_key(grade: str, subject: str, number: int | None, title: str) -> str:
+def chapter_key(number: int | None, title: str) -> str:
     number_part = f"{int(number):02d}" if number else "00"
-    return f"grade-{slug(str(grade))}-{slug(subject)}-{number_part}-{slug(title)}"
+    return f"{number_part}-{slug(title)}"
 
 
-def storage_prefix(grade: str, subject: str, number: int | None, title: str) -> str:
-    return chapter_key(grade, subject, number, title)
+def storage_prefix(board: str, grade: str, subject: str, chapter: str) -> str:
+    return f"{slug(board)}/{grade_key(grade)}/{slug(subject)}/{chapter}"
+
+
+def grade_key(value: str) -> str:
+    raw = str(value or "").strip().lower().replace(" ", "")
+    if raw in {"kg", "k.g.", "kindergarten"}:
+        return "kg"
+    if raw.isdigit():
+        return str(int(raw))
+    return slug(raw)
+
+
+def grade_label(key: str) -> str:
+    if key == "kg":
+        return "KG"
+    if key.isdigit():
+        return f"Class {int(key)}"
+    return key
+
+
+def grade_sort(key: str) -> int:
+    if key == "kg":
+        return 0
+    if key.isdigit():
+        return int(key)
+    return 100
 
 
 def require_object_path(value: str) -> str:
     path = (value or "").strip().lstrip("/")
-    if not path or ".." in path.split("/") or path.count("/") > 6:
+    parts = path.split("/")
+    if not path or ".." in parts or len(parts) > 7 or not parts[0]:
         raise ValueError("That library file is not available.")
     suffix = Path(path).suffix.lower()
     if suffix not in _ALLOWED_SUFFIXES:
         raise ValueError("That library file is not available.")
-    if not path.startswith("grade-"):
+    if slug(parts[0]) != parts[0]:
         raise ValueError("That library file is not available.")
     return path
+
+
+def _place(call: Request, board: str, grade: str, subject: str, number: int | None, title: str) -> tuple[str, str, str]:
+    board_key = slug(board)
+    name, kind = _BOARDS.get(board_key, (board_key.upper(), "other"))
+    board_row = _upsert(call, "boards", "board_key", {"board_key": board_key, "name": name, "kind": kind})
+    key = grade_key(grade)
+    grade_row = _upsert(
+        call,
+        "grades",
+        "board_id,grade_key",
+        {"board_id": board_row["id"], "grade_key": key, "label": grade_label(key), "sort_order": grade_sort(key)},
+    )
+    subject_row = _upsert(
+        call,
+        "subjects",
+        "grade_id,subject_key",
+        {"grade_id": grade_row["id"], "subject_key": slug(subject), "name": subject.strip() or "Subject"},
+    )
+    stored_chapter_key = chapter_key(number, title)
+    prefix = storage_prefix(board_key, key, slug(subject), stored_chapter_key)
+    return str(subject_row["id"]), prefix, stored_chapter_key
+
+
+def _first(call: Request, path: str) -> dict[str, Any] | None:
+    rows = _request(call, "GET", path)
+    if not isinstance(rows, list) or not rows:
+        return None
+    return rows[0]
 
 
 def _upsert(call: Request, table: str, on_conflict: str, payload: dict[str, Any] | list[dict[str, Any]]) -> dict[str, Any] | list[Any]:

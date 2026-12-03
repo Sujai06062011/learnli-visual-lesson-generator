@@ -26,9 +26,12 @@ def test_archive_stays_quiet_without_supabase(monkeypatch):
 
 
 def test_object_paths_stay_inside_the_library():
-    assert archive.chapter_key("12", "Chemistry", 2, "Electrochemistry") == "grade-12-chemistry-02-electrochemistry"
-    assert archive.require_object_path("grade-12-chemistry-02-electrochemistry/topics/corrosion/lesson.zip").endswith("lesson.zip")
-    for blocked in ("../secret.zip", "grade-12/../../x.zip", "notes.txt", "/etc/passwd"):
+    assert archive.grade_key("12") == "12"
+    assert archive.grade_key("KG") == "kg"
+    assert archive.chapter_key(2, "Electrochemistry") == "02-electrochemistry"
+    assert archive.storage_prefix("cbse", "12", "Chemistry", "02-electrochemistry") == "cbse/12/chemistry/02-electrochemistry"
+    assert archive.require_object_path("cbse/12/chemistry/02-electrochemistry/topics/corrosion/lesson.zip").endswith("lesson.zip")
+    for blocked in ("../secret.zip", "cbse/../../x.zip", "notes.txt", "/etc/passwd"):
         try:
             archive.require_object_path(blocked)
         except ValueError:
@@ -78,6 +81,12 @@ def test_sync_uploads_the_chapter_and_a_finished_lesson(monkeypatch, tmp_path: P
 
     def fake(method, url, **kwargs):
         calls.append(f"{method} {url}")
+        if method == "POST" and "/rest/v1/boards" in url:
+            return [{"id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}]
+        if method == "POST" and "/rest/v1/grades" in url:
+            return [{"id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}]
+        if method == "POST" and "/rest/v1/subjects" in url:
+            return [{"id": "cccccccc-cccc-cccc-cccc-cccccccccccc"}]
         if method == "POST" and "/rest/v1/chapters" in url:
             return [{"id": "11111111-1111-1111-1111-111111111111"}]
         if kwargs.get("raw"):
@@ -89,7 +98,8 @@ def test_sync_uploads_the_chapter_and_a_finished_lesson(monkeypatch, tmp_path: P
     finally:
         repository._connection = previous
     joined = "\n".join(calls)
-    assert "https://example.supabase.co/storage/v1/object/lessons/grade-12-chemistry-02-electrochemistry/source.pdf" in joined
+    assert "https://example.supabase.co/storage/v1/object/lessons/cbse/12/chemistry/02-electrochemistry/source.pdf" in joined
     assert "/topics/corrosion/lesson.zip" in joined
-    assert "/rest/v1/chapters?on_conflict=chapter_key" in joined
+    assert "/rest/v1/boards?on_conflict=board_key" in joined
+    assert "/rest/v1/chapters?on_conflict=subject_id,chapter_key" in joined
     assert json.loads((workspace / "analysis" / "chapter_analysis.json").read_text(encoding="utf-8"))["chapter_title"] == "Electrochemistry"
