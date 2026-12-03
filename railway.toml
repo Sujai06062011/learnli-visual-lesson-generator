@@ -2,5 +2,5 @@
 builder = "NIXPACKS"
 
 [deploy]
-startCommand = "python3 -m uvicorn main:app --app-dir backend --host 0.0.0.0 --port ${PORT:-8765}"
+startCommand = "/opt/venv/bin/python -m uvicorn main:app --app-dir backend --host 0.0.0.0 --port ${PORT:-8765}"
 restartPolicyType = "ON_FAILURE"

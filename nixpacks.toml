@@ -1,0 +1,13 @@
+providers = ["python"]
+
+[phases.setup]
+nixPkgs = ["python312", "gcc", "zlib"]
+
+[phases.install]
+cmds = [
+  "python3 -m venv /opt/venv",
+  "/opt/venv/bin/pip install -r backend/requirements.txt",
+]
+
+[start]
+cmd = "/opt/venv/bin/python -m uvicorn main:app --app-dir backend --host 0.0.0.0 --port ${PORT:-8765}"
