@@ -16,4 +16,5 @@ def health() -> dict:
         "generation_mode": settings.generation_mode,
         "active_job_id": active["id"] if active else None,
         "retention_hours": settings.job_retention_hours,
+        "archive_enabled": settings.archive_enabled,
     }

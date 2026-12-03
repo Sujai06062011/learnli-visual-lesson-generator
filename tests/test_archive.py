@@ -1,0 +1,95 @@
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from database import repository
+from schemas.models import ChapterAnalysis, TopicOutline
+from services import archive
+
+
+def test_archive_stays_quiet_without_supabase(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    called = False
+
+    def fail(**_kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("Supabase was called")
+
+    archive.sync_job("job_0123456789abcdef", request=fail)
+    assert called is False
+    assert archive.list_chapters("12", "Chemistry", request=fail) == []
+
+
+def test_object_paths_stay_inside_the_library():
+    assert archive.chapter_key("12", "Chemistry", 2, "Electrochemistry") == "grade-12-chemistry-02-electrochemistry"
+    assert archive.require_object_path("grade-12-chemistry-02-electrochemistry/topics/corrosion/lesson.zip").endswith("lesson.zip")
+    for blocked in ("../secret.zip", "grade-12/../../x.zip", "notes.txt", "/etc/passwd"):
+        try:
+            archive.require_object_path(blocked)
+        except ValueError:
+            continue
+        raise AssertionError(blocked)
+
+
+def test_sync_uploads_the_chapter_and_a_finished_lesson(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("TEMP_WORK_DIR", str(tmp_path))
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-key")
+    previous = repository._connection
+    repository._connection = None
+    workspace = tmp_path / "job_0123456789abcdef"
+    (workspace / "input").mkdir(parents=True)
+    (workspace / "analysis").mkdir()
+    (workspace / "html" / "corrosion").mkdir(parents=True)
+    (workspace / "input" / "chapter.pdf").write_bytes(b"%PDF-1.4")
+    (workspace / "html" / "corrosion" / "lesson.html").write_text("<html></html>", encoding="utf-8")
+    analysis = ChapterAnalysis(
+        chapter_title="Electrochemistry",
+        chapter_number=2,
+        grade="12",
+        subject="Chemistry",
+        topics=[TopicOutline(id="corrosion", title="2.8 Corrosion")],
+    )
+    (workspace / "analysis" / "chapter_analysis.json").write_text(analysis.model_dump_json(), encoding="utf-8")
+    repository.create_job(
+        {
+            "id": "job_0123456789abcdef",
+            "grade": "12",
+            "subject": "Chemistry",
+            "chapter_name": "Electrochemistry",
+            "detected_chapter_name": "Electrochemistry",
+            "chapter_number": 2,
+            "filename": "lech102.pdf",
+            "size_bytes": 8,
+            "page_count": 30,
+            "status": "ready",
+            "created_at": repository.utc_now(),
+            "workspace": str(workspace),
+            "generation_mode": "openai",
+            "warnings_json": "[]",
+        }
+    )
+    calls: list[str] = []
+
+    def fake(method, url, **kwargs):
+        calls.append(f"{method} {url}")
+        if method == "POST" and "/rest/v1/chapters" in url:
+            return [{"id": "11111111-1111-1111-1111-111111111111"}]
+        if kwargs.get("raw"):
+            return b"zip"
+        return []
+
+    try:
+        archive.sync_job("job_0123456789abcdef", request=fake)
+    finally:
+        repository._connection = previous
+    joined = "\n".join(calls)
+    assert "https://example.supabase.co/storage/v1/object/lessons/grade-12-chemistry-02-electrochemistry/source.pdf" in joined
+    assert "/topics/corrosion/lesson.zip" in joined
+    assert "/rest/v1/chapters?on_conflict=chapter_key" in joined
+    assert json.loads((workspace / "analysis" / "chapter_analysis.json").read_text(encoding="utf-8"))["chapter_title"] == "Electrochemistry"

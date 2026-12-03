@@ -103,4 +103,21 @@ export type Health = {
   generation_mode: string;
   active_job_id: string | null;
   retention_hours: number;
+  archive_enabled?: boolean;
+};
+
+export type LibraryTopic = {
+  topic_key: string;
+  title: string;
+  position: number;
+  status: string;
+  zip_path: string | null;
+};
+
+export type LibraryChapter = {
+  id: string;
+  title: string;
+  chapter_number: number | null;
+  page_count: number | null;
+  topics: LibraryTopic[];
 };

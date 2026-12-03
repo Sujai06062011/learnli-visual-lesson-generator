@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { FileUploader } from "@/components/FileUploader";
+import { LibraryList } from "@/components/LibraryList";
 import { createJob, getHealth, startJob, updateChapter } from "@/services/api";
 import type { Health, Job } from "@/types/job";
 
@@ -102,6 +103,7 @@ export default function HomePage() {
           >
             {busy && draft ? "Starting…" : "Generate"}
           </button>
+          <LibraryList grade={grade} subject={subject} />
         </section>
         <aside className="space-y-4">
           <div className="rounded-2xl border border-[#e4e8ee] bg-white p-5 shadow-sm">
@@ -121,7 +123,9 @@ export default function HomePage() {
             </a>
           ) : null}
           <p className="text-xs leading-5 text-[#8090a3]">
-            Files stay on this server’s temporary disk for about {health?.retention_hours ?? 2} hours. A restart clears an unfinished job. It is not resumed automatically.
+            {health?.archive_enabled
+              ? "A finished chapter is copied to the saved library. An unfinished job still lives only on this server’s temporary disk."
+              : `Files stay on this server’s temporary disk for about ${health?.retention_hours ?? 2} hours. A restart clears an unfinished job. It is not resumed automatically.`}
           </p>
         </aside>
       </div>

@@ -1,4 +1,4 @@
-import type { Health, Job, Summary } from "@/types/job";
+import type { Health, Job, LibraryChapter, Summary } from "@/types/job";
 
 async function parse<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({}));
@@ -11,6 +11,17 @@ async function parse<T>(response: Response): Promise<T> {
 
 export function getHealth() {
   return fetch("/api/health", { cache: "no-store" }).then((response) => parse<Health>(response));
+}
+
+export function getLibrary(grade: string, subject: string) {
+  const query = new URLSearchParams({ grade, subject });
+  return fetch(`/api/library?${query}`, { cache: "no-store" }).then((response) =>
+    parse<{ enabled: boolean; chapters: LibraryChapter[] }>(response),
+  );
+}
+
+export function libraryFileUrl(path: string) {
+  return `/api/library/file?path=${encodeURIComponent(path)}`;
 }
 
 export function createJob(form: FormData) {

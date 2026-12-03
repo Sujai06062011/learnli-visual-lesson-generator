@@ -127,6 +127,17 @@ def run_job(
         repository.update_job(job_id, status="failed", error=str(exc), finished_at=repository.utc_now())
         repository.add_event(job_id, str(exc), level="error")
         refresh(job_id)
+    finally:
+        _archive(job_id)
+
+
+def _archive(job_id: str) -> None:
+    try:
+        from services.archive import sync_job
+
+        sync_job(job_id)
+    except Exception:
+        logger.warning("Could not copy job %s to Supabase", job_id, exc_info=True)
 
 
 def _chapter_stages(job_id: str, workspace: Path, cancel: threading.Event) -> None:

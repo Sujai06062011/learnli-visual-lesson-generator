@@ -49,6 +49,8 @@ The chapter ZIP is ready only when the progress bar reaches 100%.
 
 The Next.js app can run on Vercel and the API on Railway. Set `BACKEND_URL` on the frontend and the same `INTERNAL_API_TOKEN` on both. `railway.toml` starts the API. This repository can also run as one process: `next start` launches the API beside it when `BACKEND_URL` is left at the local default and `VERCEL` is unset.
 
+To keep a finished chapter after a Railway redeploy, create the tables in `supabase/schema.sql` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the API only. The home page then lists saved chapters for the selected grade and subject. Generation still runs when those two values are empty.
+
 If the app is reachable by anyone, set `TEAM_ACCESS_PASSWORD`. That password is the sign-in gate. It does not turn generation on or off. Generation needs `OPENAI_API_KEY`. Choose a private or team audience for a hosted copy. The API refuses non-loopback clients unless the internal token matches.
 
 Browser checks need Playwright Chromium. If it is missing, that stage is skipped and the reason is stored on the job. The package can still be downloaded.

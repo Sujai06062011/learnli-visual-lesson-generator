@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api import health, jobs, test_generate
+from api import health, jobs, library, test_generate
 from config import settings
 from database import repository
 from services.cleanup import cleanup_loop
@@ -37,4 +37,5 @@ app.add_middleware(
 )
 app.include_router(health.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
+app.include_router(library.router, prefix="/api")
 app.include_router(test_generate.router, prefix="/api")

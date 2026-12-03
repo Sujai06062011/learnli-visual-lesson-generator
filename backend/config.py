@@ -91,6 +91,18 @@ class Settings:
         return os.environ.get("FRONTEND_ORIGIN", "http://127.0.0.1:3847").strip()
 
     @property
+    def supabase_url(self) -> str:
+        return os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+
+    @property
+    def supabase_service_role_key(self) -> str:
+        return os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+
+    @property
+    def archive_enabled(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_role_key)
+
+    @property
     def openai_timeout_seconds(self) -> float:
         return _float("OPENAI_TIMEOUT_SECONDS", 90)
 
