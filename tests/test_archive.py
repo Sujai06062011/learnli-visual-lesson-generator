@@ -25,6 +25,14 @@ def test_archive_stays_quiet_without_supabase(monkeypatch):
     assert archive.list_chapters("12", "Chemistry", request=fail) == []
 
 
+def test_new_supabase_keys_are_not_sent_as_bearer_tokens():
+    secret = archive._auth_headers("sb_secret_example")
+    assert secret == {"apikey": "sb_secret_example"}
+    legacy = archive._auth_headers("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example")
+    assert legacy["apikey"].startswith("eyJ")
+    assert legacy["authorization"].startswith("Bearer eyJ")
+
+
 def test_object_paths_stay_inside_the_library():
     assert archive.grade_key("12") == "12"
     assert archive.grade_key("KG") == "kg"

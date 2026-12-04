@@ -268,10 +268,7 @@ def _request(
     extra_headers: dict[str, str] | None = None,
     raw: bool = False,
 ) -> Any:
-    headers = {
-        "apikey": settings.supabase_service_role_key,
-        "authorization": f"Bearer {settings.supabase_service_role_key}",
-    }
+    headers = _auth_headers(settings.supabase_service_role_key)
     if prefer:
         headers["prefer"] = prefer
     if content_type:
@@ -290,6 +287,14 @@ def _http(method: str, url: str, *, headers: dict[str, str], json_body: Any = No
     if not response.content:
         return []
     return response.json()
+
+
+def _auth_headers(key: str) -> dict[str, str]:
+    # The new sb_secret key is not a JWT. Sending it as a bearer token makes Supabase return 403.
+    headers = {"apikey": key}
+    if key.startswith("eyJ"):
+        headers["authorization"] = f"Bearer {key}"
+    return headers
 
 
 def _query(value: str) -> str:

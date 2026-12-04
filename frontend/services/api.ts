@@ -3,7 +3,7 @@ import type { Health, Job, LibraryChapter, Summary } from "@/types/job";
 async function parse<T>(response: Response): Promise<T> {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const detail = typeof data.detail === "string" ? data.detail : "The request failed.";
+    const detail = typeof data.detail === "string" ? data.detail : `The request failed (${response.status}).`;
     throw new Error(detail);
   }
   return data as T;
