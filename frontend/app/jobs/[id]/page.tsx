@@ -7,7 +7,6 @@ import { AppShell } from "@/components/AppShell";
 import { JobDetails } from "@/components/JobDetails";
 import { PipelineStages } from "@/components/PipelineStages";
 import { ProgressTracker } from "@/components/ProgressTracker";
-import { TopicPicker } from "@/components/TopicPicker";
 import { TopicProgress } from "@/components/TopicProgress";
 import { UsagePanel } from "@/components/UsagePanel";
 import { chapterDownloadUrl, cancelJob, getJob, retryJob } from "@/services/api";
@@ -62,18 +61,27 @@ export default function JobPage() {
           <JobDetails job={job} />
           <div className="space-y-5">
             <ProgressTracker job={job} />
-            <TopicPicker job={job} onJob={setJob} />
             <UsagePanel usage={job.usage} />
-            {job.error && job.topics.length === 0 ? (
+            {job.status === "ready" && job.topics.every((topic) => topic.status === "pending") ? (
+              <div className="rounded-2xl border border-[#d6e4f5] bg-[#f4f8fc] p-4 text-sm leading-6 text-[#1d4e89]">
+                The topics are on the chapter list. Generate one there.
+                <Link href="/" className="mt-3 block font-medium">
+                  Back to chapters
+                </Link>
+              </div>
+            ) : null}
+            {job.error ? (
               <div className="rounded-2xl border border-[#f3c7c3] bg-[#fff6f5] p-4">
                 <p className="text-sm text-[#b42318]">{job.error}</p>
-                <button
-                  type="button"
-                  className="mt-3 rounded-lg border border-[#e4b4ae] px-3 py-1.5 text-sm"
-                  onClick={() => retryJob(job.job_id).then(setJob).catch((reason) => setError(reason.message))}
-                >
-                  Retry failed stage
-                </button>
+                {job.status === "failed" ? (
+                  <button
+                    type="button"
+                    className="mt-3 rounded-lg border border-[#e4b4ae] px-3 py-1.5 text-sm"
+                    onClick={() => retryJob(job.job_id).then(setJob).catch((reason) => setError(reason.message))}
+                  >
+                    Retry this topic
+                  </button>
+                ) : null}
               </div>
             ) : null}
             {job.warnings?.length ? (
@@ -85,7 +93,10 @@ export default function JobPage() {
             ) : null}
             <div className="grid gap-5 xl:grid-cols-2">
               <PipelineStages stages={job.stages} />
-              <TopicProgress topics={job.topics} />
+              <TopicProgress
+                topics={job.topics.filter((topic) => topic.status !== "pending")}
+                empty="This page follows the topic you started. The other topics stay on the chapter list."
+              />
             </div>
             <section className="rounded-2xl border border-[#e4e8ee] bg-white p-5 shadow-sm">
               <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[#607086]">Activity</h2>

@@ -10,12 +10,14 @@ const dot: Record<string, string> = {
   skipped: "bg-[#98a2b3]",
 };
 
-export function TopicProgress({ topics }: { topics: Topic[] }) {
+export function TopicProgress({ topics, empty }: { topics: Topic[]; empty?: string }) {
   return (
     <section className="rounded-2xl border border-[#e4e8ee] bg-white p-5 shadow-sm">
-      <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[#607086]">Topics</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[#607086]">This topic</h2>
       {topics.length === 0 ? (
-        <p className="mt-4 text-sm text-[#607086]">Topics appear here after the chapter is analysed. They come from the uploaded PDF.</p>
+        <p className="mt-4 text-sm leading-6 text-[#607086]">
+          {empty || "Topics appear here after the chapter is analysed. They come from the uploaded PDF."}
+        </p>
       ) : (
         <ul className="mt-4 divide-y divide-[#eef1f4]">
           {topics.map((topic) => (

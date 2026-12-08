@@ -81,40 +81,42 @@ def complete(
         reasoning_effort=effort or "",
         response_id="",
     )
-    try:
-        parsed, input_tokens, output_tokens, response_id = _parse(
-            key, model, schema, instructions, user_text, timeout, effort
-        )
-    except MissingApiKey:
-        raise
-    except Exception as exc:
-        if effort and _reasoning_unsupported(exc):
-            logger.warning("OpenAI %s rejected reasoning effort %s; retrying without it", stage, effort)
-            try:
-                parsed, input_tokens, output_tokens, response_id = _parse(
-                    key, model, schema, instructions, user_text, timeout, None
-                )
-                effort = None
-            except Exception as retry_exc:
-                exc = retry_exc
-                effort = None
-            else:
-                _record(
-                    stage=stage,
-                    topic=topic,
-                    substep=substep,
-                    model=model,
-                    status="ok",
-                    duration_ms=int((time.perf_counter() - started) * 1000),
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens,
-                    error="",
-                    reasoning_effort="",
-                    response_id=response_id,
-                )
-                return parsed
-        if isinstance(exc, MissingApiKey):
+    waits = (5, 15, 30)
+    exc: Exception | None = None
+    parsed = input_tokens = output_tokens = response_id = None
+    for attempt in range(len(waits) + 1):
+        try:
+            parsed, input_tokens, output_tokens, response_id = _parse(
+                key, model, schema, instructions, user_text, timeout, effort
+            )
+            exc = None
+            break
+        except MissingApiKey:
             raise
+        except Exception as caught:
+            exc = caught
+            if effort and _reasoning_unsupported(caught):
+                logger.warning("OpenAI %s rejected reasoning effort %s; retrying without it", stage, effort)
+                effort = None
+                try:
+                    parsed, input_tokens, output_tokens, response_id = _parse(
+                        key, model, schema, instructions, user_text, timeout, None
+                    )
+                    exc = None
+                    break
+                except MissingApiKey:
+                    raise
+                except Exception as retry_exc:
+                    exc = retry_exc
+            if exc is not None and _overloaded(exc) and attempt < len(waits):
+                delay = waits[attempt]
+                label = f"{stage} {substep}".strip()
+                logger.warning("OpenAI %s is busy. Trying again in %ss.", label, delay)
+                _note_retry(label, delay)
+                time.sleep(delay)
+                continue
+            break
+    if exc is not None:
         safe = _redact(str(exc), key)
         _record(
             stage=stage,
@@ -188,6 +190,34 @@ def _family(stage: str) -> str:
     if stage.startswith("lesson"):
         return "content"
     return "analysis"
+
+
+def _overloaded(exc: Exception) -> bool:
+    status = getattr(exc, "status_code", None)
+    if status in {408, 409, 429, 500, 502, 503}:
+        return True
+    text = str(exc).lower()
+    return any(
+        phrase in text
+        for phrase in ("overloaded", "rate limit", "try again later", "temporarily unavailable", "error code: 503", "error code: 429")
+    )
+
+
+def _note_retry(label: str, delay: int) -> None:
+    bound = _job.get()
+    if not bound:
+        return
+    try:
+        from database import repository
+
+        repository.add_event(
+            bound["job_id"],
+            f"OpenAI is busy during {label}. Trying again in {delay} seconds.",
+            level="warning",
+            stage_id="svg" if label.startswith("svg") else None,
+        )
+    except Exception:
+        logger.debug("Could not record the OpenAI retry", exc_info=True)
 
 
 def _reasoning_unsupported(exc: Exception) -> bool:

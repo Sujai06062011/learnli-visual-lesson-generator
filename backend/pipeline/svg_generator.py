@@ -62,7 +62,11 @@ def generate(
 
     def draw(index: int) -> tuple[int, VisualSequence, str, list[str]]:
         slot, context = jobs[index]
+        cached = _cached_picture(frame_dir, slot.substep_id)
+        if cached is not None:
+            return index, cached[0], cached[1], []
         sequence, svg, found = _render(storyboard, slot, context, [])
+        _store_picture(frame_dir, slot.substep_id, sequence, svg)
         return index, sequence, svg, found
 
     def submit(pool: ThreadPoolExecutor, fn, *args):
@@ -73,8 +77,13 @@ def generate(
     with ThreadPoolExecutor(max_workers=workers + 1) as pool:
         symbol_future = submit(pool, _symbols, storyboard, symbols)
         pending = [submit(pool, draw, index) for index in range(total)]
+        failures: list[Exception] = []
         for future in as_completed(pending):
-            index, sequence, svg, found = future.result()
+            try:
+                index, sequence, svg, found = future.result()
+            except Exception as exc:
+                failures.append(exc)
+                continue
             sequences[index] = sequence
             svgs[index] = svg
             notes.extend(found)
@@ -84,6 +93,8 @@ def generate(
             if on_progress:
                 slot = jobs[index][0]
                 on_progress(done, total, slot.substep_id, slot.scene_title)
+        if failures:
+            raise failures[0]
         symbol_visuals = symbol_future.result()
 
     seen: list[str] = []
@@ -158,6 +169,31 @@ def _render(storyboard: Storyboard, slot: StorySlot, context: dict, seen_layouts
         svg,
         [note] if note else [],
     )
+
+
+def _cached_picture(frame_dir: Path | None, substep_id: str) -> tuple[VisualSequence, str] | None:
+    if frame_dir is None:
+        return None
+    path = frame_dir / f"{substep_id}.json"
+    svg_path = frame_dir / f"{substep_id}.svg"
+    if not path.exists() or not svg_path.exists():
+        return None
+    try:
+        sequence = VisualSequence.model_validate(json.loads(path.read_text(encoding="utf-8")))
+        svg = svg_path.read_text(encoding="utf-8")
+    except (OSError, json.JSONDecodeError, ValueError):
+        return None
+    if not svg.strip():
+        return None
+    return sequence, svg
+
+
+def _store_picture(frame_dir: Path | None, substep_id: str, sequence: VisualSequence, svg: str) -> None:
+    if frame_dir is None or not svg.strip():
+        return
+    frame_dir.mkdir(parents=True, exist_ok=True)
+    (frame_dir / f"{substep_id}.svg").write_text(svg, encoding="utf-8")
+    (frame_dir / f"{substep_id}.json").write_text(sequence.model_dump_json(), encoding="utf-8")
 
 
 def save_visuals(visuals: VisualSequences, path: Path) -> None:

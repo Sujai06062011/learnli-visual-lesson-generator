@@ -17,6 +17,7 @@ from pipeline.pdf_extractor import PdfRejected
 from schemas.models import ChapterPatch, TopicSelection
 from services.job_manager import JobBusy, manager
 from services.progress_manager import refresh, snapshot
+from services.resume import retry_target
 
 router = APIRouter(prefix="/jobs", dependencies=[Depends(authorize)])
 
@@ -219,9 +220,9 @@ def retry(job_id: str) -> dict:
     job = _job_or_404(job_id)
     if job["status"] != "failed":
         raise HTTPException(status_code=409, detail="Only a failed job can be retried.")
-    stage = _failed_stage(job_id)
+    topic_ids, stage = retry_target(job_id)
     try:
-        manager.start(job_id, resume_stage=stage)
+        manager.start(job_id, resume_stage=stage, topic_ids=topic_ids)
     except JobBusy as exc:
         raise HTTPException(status_code=409, detail=f"Another generation is already running ({exc}).") from exc
     repository.add_event(job_id, f"Retrying from {stage or 'the failed step'}.", stage_id=stage)
@@ -303,13 +304,6 @@ def _job_or_404(job_id: str) -> dict:
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
     return job
-
-
-def _failed_stage(job_id: str) -> str | None:
-    for stage in repository.list_stages(job_id):
-        if stage["status"] == "failed":
-            return stage["stage_id"]
-    return None
 
 
 def _safe_download(value: str) -> str:

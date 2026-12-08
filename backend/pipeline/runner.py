@@ -128,11 +128,24 @@ def run_job(
         refresh(job_id)
     except Exception as exc:
         logger.exception("Job %s failed", job_id)
+        _fail_open_topic(job_id, str(exc))
         repository.update_job(job_id, status="failed", error=str(exc), finished_at=repository.utc_now())
         repository.add_event(job_id, str(exc), level="error")
         refresh(job_id)
     finally:
         _archive(job_id)
+
+
+def _fail_open_topic(job_id: str, message: str) -> None:
+    detail = message[:240]
+    for topic in repository.list_topics(job_id):
+        if topic["status"] != "in_progress":
+            continue
+        repository.update_topic(job_id, topic["topic_id"], status="failed", detail=detail)
+        for row in topic.get("stages") or []:
+            if row["status"] == "in_progress":
+                repository.set_topic_stage(job_id, topic["topic_id"], row["stage_id"], "failed", detail)
+                repository.set_stage(job_id, row["stage_id"], "failed", detail)
 
 
 def _archive(job_id: str) -> None:
