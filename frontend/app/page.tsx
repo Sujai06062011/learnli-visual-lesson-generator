@@ -17,6 +17,7 @@ export default function HomePage() {
   const [chapter, setChapter] = useState("");
   const [health, setHealth] = useState<Health | null>(null);
   const [saved, setSaved] = useState<LibraryChapter[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(true);
   const [addOpen, setAddOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -69,6 +70,42 @@ export default function HomePage() {
 
   const alreadySaved = draft ? saved.find((item) => sameChapter(item, chapter || draft.chapter_name, draft.chapter_number)) : undefined;
 
+  function UploadForm() {
+    return (
+      <div className="mt-5">
+        <div className="mt-5">
+          <FileUploader file={file} onFile={(next) => void inspect(next)} error={error} />
+        </div>
+        {busy && !draft ? <p className="mt-4 text-sm text-[#1d4e89]">Reading the chapter title…</p> : null}
+        {draft ? (
+          <label className="mt-5 block">
+            <span className="text-sm font-medium">Detected chapter</span>
+            <input
+              value={chapter}
+              onChange={(event) => setChapter(event.target.value)}
+              className="mt-2 w-full rounded-xl border border-[#d0d5dd] px-3 py-2 text-sm outline-none focus:border-[#1d4e89]"
+            />
+            <span className="mt-1 block text-xs text-[#607086]">{draft.page_count} pages.</span>
+          </label>
+        ) : null}
+        {alreadySaved?.analysis_path ? (
+          <p className="mt-4 rounded-xl bg-[#f4f8fc] px-4 py-3 text-sm leading-6 text-[#1d4e89]">
+            {alreadySaved.title} is already saved. Choose a topic in the list. This PDF will not be read again.
+          </p>
+        ) : (
+          <button
+            type="button"
+            disabled={!draft || !chapter.trim() || busy}
+            onClick={generate}
+            className="mt-6 rounded-xl bg-[#123044] px-5 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {busy && draft ? "Starting…" : "Read this chapter"}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <AppShell>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -80,68 +117,51 @@ export default function HomePage() {
               A chapter that was already read lists its topics here. Generate a topic that has not been built, or download and re-run one that has. The PDF is read only the first time a chapter is added.
             </p>
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
-              <SelectField label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setGrade(value); if (file) void inspect(file, value, subject); }} />
-              <SelectField label="Subject" value={subject} options={["Physics", "Chemistry"]} render={(value) => value} onChange={(value) => { setSubject(value); if (file) void inspect(file, grade, value); }} />
+              <SelectField label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setLibraryLoading(true); setSaved([]); setGrade(value); if (file) void inspect(file, value, subject); }} />
+              <SelectField label="Subject" value={subject} options={["Physics", "Chemistry"]} render={(value) => value} onChange={(value) => { setLibraryLoading(true); setSaved([]); setSubject(value); if (file) void inspect(file, grade, value); }} />
             </div>
           </section>
           <LibraryList
             grade={grade}
             subject={subject}
-            onChapters={(chapters) => {
-              setSaved(chapters);
-              setAddOpen(chapters.length === 0);
+            onStatus={(status) => {
+              setLibraryLoading(status.loading);
+              if (!status.loading) setSaved(status.chapters);
             }}
           />
-          <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
-            <button
-              type="button"
-              className="flex w-full items-center justify-between text-left"
-              aria-expanded={addOpen}
-              onClick={() => setAddOpen((open) => !open)}
-            >
-              <span>
-                <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">First time only</span>
-                <span className="mt-1 block text-lg font-semibold">Add a chapter that is not listed</span>
-              </span>
-              <span className="text-sm text-[#607086]">{addOpen ? "Hide" : "Show"}</span>
-            </button>
-            {addOpen ? (
-              <div className="mt-5">
-                <p className="max-w-2xl text-sm leading-6 text-[#607086]">
-                  Upload the chapter PDF once. That reads the pages and saves the topic list. Later visits use the list above.
-                </p>
-                <div className="mt-5">
-                  <FileUploader file={file} onFile={(next) => void inspect(next)} error={error} />
-                </div>
-                {busy && !draft ? <p className="mt-4 text-sm text-[#1d4e89]">Reading the chapter title…</p> : null}
-                {draft ? (
-                  <label className="mt-5 block">
-                    <span className="text-sm font-medium">Detected chapter</span>
-                    <input
-                      value={chapter}
-                      onChange={(event) => setChapter(event.target.value)}
-                      className="mt-2 w-full rounded-xl border border-[#d0d5dd] px-3 py-2 text-sm outline-none focus:border-[#1d4e89]"
-                    />
-                    <span className="mt-1 block text-xs text-[#607086]">{draft.page_count} pages.</span>
-                  </label>
-                ) : null}
-                {alreadySaved?.analysis_path ? (
-                  <p className="mt-4 rounded-xl bg-[#f4f8fc] px-4 py-3 text-sm leading-6 text-[#1d4e89]">
-                    {alreadySaved.title} is already saved. Choose a topic in the list. This PDF will not be read again.
-                  </p>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!draft || !chapter.trim() || busy}
-                    onClick={generate}
-                    className="mt-6 rounded-xl bg-[#123044] px-5 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {busy && draft ? "Starting…" : "Read this chapter"}
-                  </button>
-                )}
+          {libraryLoading ? (
+            <section className="flex min-h-72 items-center justify-center rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm" aria-live="polite" aria-busy="true">
+              <div className="flex items-center gap-3 text-sm text-[#607086]">
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#d0d5dd] border-t-[#123044]" />
+                Loading chapters…
               </div>
-            ) : null}
-          </section>
+            </section>
+          ) : saved.length > 0 ? (
+            <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
+              <button
+                type="button"
+                className="flex w-full items-center justify-between text-left"
+                aria-expanded={addOpen}
+                onClick={() => setAddOpen((open) => !open)}
+              >
+                <span>
+                  <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">Another chapter</span>
+                  <span className="mt-1 block text-lg font-semibold">Upload a chapter that is not listed</span>
+                </span>
+                <span className="text-sm text-[#607086]">{addOpen ? "Hide" : "Show"}</span>
+              </button>
+              {addOpen ? <UploadForm /> : null}
+            </section>
+          ) : (
+            <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">No saved chapters</p>
+              <h2 className="mt-2 text-lg font-semibold">Upload the chapter PDF</h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-[#607086]">
+                Grade {grade} {subject} has no saved chapter yet. The PDF is read once, then the topics stay here.
+              </p>
+              <UploadForm />
+            </section>
+          )}
         </div>
         <aside className="space-y-4">
           <div className="rounded-2xl border border-[#e4e8ee] bg-white p-5 shadow-sm">

@@ -8,34 +8,45 @@ import type { LibraryChapter } from "@/types/job";
 export function LibraryList({
   grade,
   subject,
-  onChapters,
+  onStatus,
 }: {
   grade: string;
   subject: string;
-  onChapters?: (chapters: LibraryChapter[]) => void;
+  onStatus?: (status: { loading: boolean; chapters: LibraryChapter[] }) => void;
 }) {
   const router = useRouter();
   const [enabled, setEnabled] = useState(false);
   const [chapters, setChapters] = useState<LibraryChapter[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [fetchedFor, setFetchedFor] = useState("");
   const [busyKey, setBusyKey] = useState("");
   const [error, setError] = useState("");
-  const onChaptersRef = useRef(onChapters);
-  onChaptersRef.current = onChapters;
+  const requestKey = `${grade}\0${subject}`;
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setChapters([]);
+    onStatusRef.current?.({ loading: true, chapters: [] });
     getLibrary(grade, subject)
       .then((library) => {
         if (cancelled) return;
+        const next = library.enabled ? library.chapters : [];
         setEnabled(library.enabled);
-        setChapters(library.chapters);
-        onChaptersRef.current?.(library.enabled ? library.chapters : []);
+        setChapters(next);
+        setFetchedFor(`${grade}\0${subject}`);
+        setLoading(false);
+        onStatusRef.current?.({ loading: false, chapters: next });
       })
       .catch(() => {
-        if (!cancelled) {
-          setEnabled(false);
-          onChaptersRef.current?.([]);
-        }
+        if (cancelled) return;
+        setEnabled(false);
+        setChapters([]);
+        setFetchedFor(`${grade}\0${subject}`);
+        setLoading(false);
+        onStatusRef.current?.({ loading: false, chapters: [] });
       });
     return () => {
       cancelled = true;
@@ -54,7 +65,7 @@ export function LibraryList({
     }
   }
 
-  if (!enabled) return null;
+  if (loading || fetchedFor !== requestKey || !enabled || chapters.length === 0) return null;
 
   return (
     <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
@@ -63,12 +74,7 @@ export function LibraryList({
       <p className="mt-2 text-sm leading-6 text-[#607086]">
         Generate continues a topic from the last saved step. Re-run starts that topic over. The PDF is not read again.
       </p>
-      {chapters.length === 0 ? (
-        <p className="mt-3 text-sm leading-6 text-[#607086]">
-          No saved chapter for this grade and subject yet. Add the PDF once. The topics stay here after that.
-        </p>
-      ) : (
-        <ul className="mt-4 space-y-4">
+      <ul className="mt-4 space-y-4">
           {chapters.map((chapter) => (
             <li key={chapter.id} className="rounded-xl border border-[#e4e8ee] p-4">
               <p className="font-medium">
@@ -110,8 +116,7 @@ export function LibraryList({
               </ul>
             </li>
           ))}
-        </ul>
-      )}
+      </ul>
       {error ? <p className="mt-4 text-sm text-[#b42318]">{error}</p> : null}
     </section>
   );
