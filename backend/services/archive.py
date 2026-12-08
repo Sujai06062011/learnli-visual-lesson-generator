@@ -6,6 +6,7 @@ The service role key is used only on the API server.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from pathlib import Path
@@ -20,7 +21,13 @@ from services.textutil import slug
 
 logger = logging.getLogger("learnli.archive")
 
-_ALLOWED_SUFFIXES = {".pdf", ".json", ".html", ".zip"}
+_ALLOWED_SUFFIXES = {".pdf", ".json", ".html", ".zip", ".svg"}
+_STEP_FILES = (
+    ("content", "content.json"),
+    ("storyboard", "storyboard.json"),
+    ("review", "review.json"),
+    ("svg", "visuals.json"),
+)
 _BOARDS = {
     "cbse": ("CBSE", "national"),
     "icse": ("ICSE", "national"),
@@ -79,18 +86,19 @@ def sync_job(job_id: str, request: Request | None = None) -> None:
             _upload(call, lesson_object, lesson.read_bytes(), "text/html; charset=utf-8")
             archive = package_builder.zip_topic(workspace, analysis, topic.id)
             _upload(call, zip_object, archive.read_bytes(), "application/zip")
-        rows.append(
-            {
-                "chapter_id": chapter_id,
-                "topic_key": topic_key,
-                "title": topic.title,
-                "position": position,
-                "status": status,
-                "lesson_path": lesson_object,
-                "zip_path": zip_object,
-                "updated_at": repository.utc_now(),
-            }
-        )
+        _upload_checkpoint(call, prefix, topic_key, workspace, topic.id)
+        row = {
+            "chapter_id": chapter_id,
+            "topic_key": topic_key,
+            "title": topic.title,
+            "position": position,
+            "updated_at": repository.utc_now(),
+        }
+        if lesson.exists():
+            row["status"] = status
+            row["lesson_path"] = lesson_object
+            row["zip_path"] = zip_object
+        rows.append(row)
     if rows:
         _upsert(call, "topics", "chapter_id,topic_key", rows)
     quoted = ",".join(keys)
@@ -190,8 +198,85 @@ def download(object_path: str, request: Request | None = None) -> tuple[bytes, s
         ".json": "application/json",
         ".html": "text/html; charset=utf-8",
         ".zip": "application/zip",
+        ".svg": "image/svg+xml",
     }[Path(name).suffix.lower()]
     return content, media, name
+
+
+def resume_stage(names: set[str]) -> str:
+    """The first topic step that still has to run."""
+    for stage, name in _STEP_FILES:
+        if name not in names:
+            return stage
+    return "html"
+
+
+def checkpoint_files(workspace: Path, topic_id: str) -> dict[str, bytes]:
+    files: dict[str, bytes] = {}
+    locations = {
+        "content.json": workspace / "content" / f"{topic_id}.json",
+        "storyboard.json": workspace / "storyboards" / f"{topic_id}.json",
+        "review.json": workspace / "reviews" / f"{topic_id}.json",
+        "visuals.json": workspace / "svg" / f"{topic_id}.json",
+    }
+    for name, path in locations.items():
+        if path.is_file():
+            files[name] = path.read_bytes()
+    frame_dir = workspace / "svg" / "frames" / topic_id
+    if frame_dir.is_dir():
+        for path in sorted(frame_dir.iterdir()):
+            if path.is_file() and path.suffix.lower() in {".svg", ".json"} and _safe_file_name(path.name):
+                files[path.name] = path.read_bytes()
+    return files
+
+
+def place_checkpoint(workspace: Path, topic_id: str, files: dict[str, bytes]) -> None:
+    locations = {
+        "content.json": workspace / "content" / f"{topic_id}.json",
+        "storyboard.json": workspace / "storyboards" / f"{topic_id}.json",
+        "review.json": workspace / "reviews" / f"{topic_id}.json",
+        "visuals.json": workspace / "svg" / f"{topic_id}.json",
+    }
+    for name, content in files.items():
+        if not _safe_file_name(name):
+            continue
+        if name in locations:
+            destination = locations[name]
+        elif name.endswith(".svg") or name.endswith(".json"):
+            destination = workspace / "svg" / "frames" / topic_id / name
+        else:
+            continue
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(content)
+
+
+def fetch_checkpoint(analysis_path: str, topic_key: str, request: Request | None = None) -> dict[str, bytes]:
+    if not settings.archive_enabled:
+        return {}
+    prefix = _topic_prefix(analysis_path, topic_key)
+    try:
+        raw, _, _ = download(f"{prefix}/progress.json", request)
+        manifest = json.loads(raw)
+    except Exception:
+        return {}
+    files: dict[str, bytes] = {}
+    for name in manifest.get("files") or []:
+        if not _safe_file_name(str(name)):
+            continue
+        try:
+            content, _, _ = download(f"{prefix}/{name}", request)
+        except Exception:
+            continue
+        files[str(name)] = content
+    return files
+
+
+def reset_topic_progress(analysis_path: str, topic_key: str, request: Request | None = None) -> None:
+    if not settings.archive_enabled:
+        return
+    call = request or _http
+    prefix = _topic_prefix(analysis_path, topic_key)
+    _upload(call, f"{prefix}/progress.json", b'{"resume_stage":"content","files":[]}', "application/json")
 
 
 def chapter_key(number: int | None, title: str) -> str:
@@ -261,6 +346,30 @@ def _place(call: Request, board: str, grade: str, subject: str, number: int | No
     stored_chapter_key = chapter_key(number, title)
     prefix = storage_prefix(board_key, key, slug(subject), stored_chapter_key)
     return str(subject_row["id"]), prefix, stored_chapter_key
+
+
+def _topic_prefix(analysis_path: str, topic_key: str) -> str:
+    parent = require_object_path(analysis_path).rsplit("/", 1)[0]
+    key = slug(topic_key)
+    if not key:
+        raise ValueError("That topic is not in the library.")
+    return f"{parent}/topics/{key}"
+
+
+def _safe_file_name(name: str) -> bool:
+    return bool(name) and "/" not in name and "\\" not in name and ".." not in name and not name.startswith(".")
+
+
+def _upload_checkpoint(call: Request, prefix: str, topic_key: str, workspace: Path, topic_id: str) -> None:
+    files = checkpoint_files(workspace, topic_id)
+    if not files:
+        return
+    folder = f"{prefix}/topics/{topic_key}"
+    for name, content in files.items():
+        media = "image/svg+xml" if name.endswith(".svg") else "application/json"
+        _upload(call, f"{folder}/{name}", content, media)
+    manifest = {"resume_stage": resume_stage(set(files)), "files": sorted(files)}
+    _upload(call, f"{folder}/progress.json", json.dumps(manifest).encode("utf-8"), "application/json")
 
 
 def _one(value: Any) -> dict[str, Any]:

@@ -11,10 +11,21 @@ import secrets
 from config import settings
 from database import repository
 from schemas.models import ChapterAnalysis
+from services.archive import place_checkpoint, resume_stage
 from services.progress_manager import refresh
 from services.textutil import slug
 
 _KEPT = ("extract", "analyse", "topics")
+_TOPIC_ORDER = ("content", "storyboard", "review", "svg", "html", "technical", "browser")
+_STEP_LABEL = {
+    "content": "the lesson text",
+    "storyboard": "the storyboard",
+    "review": "the scientific review",
+    "svg": "the pictures",
+    "html": "the lesson file",
+    "technical": "the technical check",
+    "browser": "the browser check",
+}
 
 
 def topic_ids_for(analysis: ChapterAnalysis, topic_keys: list[str]) -> list[str]:
@@ -33,7 +44,8 @@ def open_saved_topic(
     pdf: bytes | None,
     *,
     rerun: bool,
-) -> tuple[str, list[str]]:
+    checkpoints: dict[str, dict[str, bytes]] | None = None,
+) -> tuple[str, list[str], str]:
     topic_ids = topic_ids_for(analysis, topic_keys)
     if not topic_ids:
         raise ValueError("That topic is not in the saved chapter.")
@@ -71,13 +83,32 @@ def open_saved_topic(
     repository.replace_topics(job_id, [{"id": topic.id, "title": topic.title} for topic in analysis.topics])
     for stage_id in _KEPT:
         repository.set_stage(job_id, stage_id, "completed", "Kept from the saved chapter", fraction=1)
-    titles = ", ".join(topic.title for topic in analysis.topics if topic.id in set(topic_ids))
-    verb = "Re-running" if rerun else "Generating"
-    repository.add_event(
-        job_id,
-        f"{verb} {titles} from the saved chapter. The PDF is not read again.",
-        stage_id="topics",
-    )
-    repository.update_job(job_id, status="ready", current_stage="content")
+    selected = [topic for topic in analysis.topics if topic.id in set(topic_ids)]
+    resume = "content"
+    saved = checkpoints or {}
+    if not rerun and len(selected) == 1:
+        topic = selected[0]
+        files = saved.get(topic.id) or saved.get(slug(topic.id)) or {}
+        if files:
+            place_checkpoint(workspace, topic.id, files)
+            resume = resume_stage(set(files))
+            _keep_finished_steps(job_id, topic.id, resume)
+    titles = ", ".join(topic.title for topic in selected)
+    if rerun:
+        message = f"Re-running {titles}. This topic starts again from the lesson text."
+    elif resume == "content":
+        message = f"Generating {titles} from the saved chapter. The PDF is not read again."
+    else:
+        message = f"Continuing {titles} from {_STEP_LABEL.get(resume, 'the next step')}."
+    repository.add_event(job_id, message, stage_id="topics")
+    repository.update_job(job_id, status="ready", current_stage=resume)
     refresh(job_id)
-    return job_id, topic_ids
+    return job_id, topic_ids, resume
+
+
+def _keep_finished_steps(job_id: str, topic_id: str, resume: str) -> None:
+    for stage_id in _TOPIC_ORDER:
+        if stage_id == resume:
+            break
+        repository.set_topic_stage(job_id, topic_id, stage_id, "completed", "Kept from the saved topic")
+        repository.set_stage(job_id, stage_id, "completed", "Kept from the saved topic", fraction=1)

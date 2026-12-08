@@ -60,13 +60,14 @@ def test_a_saved_topic_is_opened_without_the_pdf(monkeypatch, tmp_path: Path):
         "source_filename": "lech102.pdf",
     }
     try:
-        job_id, topic_ids = open_saved_topic(chapter, analysis, ["corrosion"], None, rerun=False)
+        job_id, topic_ids, resume = open_saved_topic(chapter, analysis, ["corrosion"], None, rerun=False)
         job = repository.get_job(job_id)
         stages = {row["stage_id"]: row["status"] for row in repository.list_stages(job_id)}
         topics = repository.list_topics(job_id)
     finally:
         repository._connection = previous
     assert topic_ids == ["corrosion"]
+    assert resume == "content"
     assert topic_ids_for(analysis, ["2.8 Corrosion"]) == []
     assert job["status"] == "ready"
     assert stages["extract"] == "completed"
@@ -77,3 +78,41 @@ def test_a_saved_topic_is_opened_without_the_pdf(monkeypatch, tmp_path: Path):
     assert (workspace / "analysis" / "chapter_analysis.json").exists()
     assert not (workspace / "input" / "chapter.pdf").exists()
     assert not (workspace / "extracted").exists()
+
+
+def test_a_saved_topic_continues_from_the_pictures(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("TEMP_WORK_DIR", str(tmp_path))
+    previous = repository._connection
+    repository._connection = None
+    analysis = _analysis()
+    chapter = {"grade": "12", "subject": "Chemistry", "page_count": 30, "source_filename": "lech102.pdf"}
+    checkpoints = {
+        "corrosion": {
+            "content.json": b'{"title":"Corrosion"}',
+            "storyboard.json": b'{"slots":[]}',
+            "review.json": b'{"status":"APPROVED"}',
+            "1.1.svg": b"<svg></svg>",
+            "1.1.json": b'{"id":"visual-1-1","html":"<svg></svg>"}',
+        }
+    }
+    try:
+        job_id, _topic_ids, resume = open_saved_topic(
+            chapter, analysis, ["corrosion"], None, rerun=False, checkpoints=checkpoints
+        )
+        job = repository.get_job(job_id)
+        stages = {row["stage_id"]: row["status"] for row in repository.list_stages(job_id)}
+        topic_stages = {
+            row["stage_id"]: row["status"]
+            for row in repository.list_topics(job_id)[1]["stages"]
+        }
+        workspace = Path(job["workspace"])
+    finally:
+        repository._connection = previous
+    assert resume == "svg"
+    assert stages["content"] == "completed"
+    assert stages["storyboard"] == "completed"
+    assert stages["review"] == "completed"
+    assert topic_stages["review"] == "completed"
+    assert (workspace / "content" / "corrosion.json").read_bytes().startswith(b"{")
+    assert (workspace / "svg" / "frames" / "corrosion" / "1.1.svg").read_bytes() == b"<svg></svg>"
+    assert job["current_stage"] == "svg"

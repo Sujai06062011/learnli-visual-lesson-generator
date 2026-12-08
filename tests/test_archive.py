@@ -59,6 +59,8 @@ def test_sync_uploads_the_chapter_and_a_finished_lesson(monkeypatch, tmp_path: P
     (workspace / "html" / "corrosion").mkdir(parents=True)
     (workspace / "input" / "chapter.pdf").write_bytes(b"%PDF-1.4")
     (workspace / "html" / "corrosion" / "lesson.html").write_text("<html></html>", encoding="utf-8")
+    (workspace / "content").mkdir()
+    (workspace / "content" / "corrosion.json").write_text("{}", encoding="utf-8")
     analysis = ChapterAnalysis(
         chapter_title="Electrochemistry",
         chapter_number=2,
@@ -108,6 +110,8 @@ def test_sync_uploads_the_chapter_and_a_finished_lesson(monkeypatch, tmp_path: P
     joined = "\n".join(calls)
     assert "https://example.supabase.co/storage/v1/object/lessons/cbse/12/chemistry/02-electrochemistry/source.pdf" in joined
     assert "/topics/corrosion/lesson.zip" in joined
+    assert "/topics/corrosion/content.json" in joined
+    assert "/topics/corrosion/progress.json" in joined
     assert "/rest/v1/boards?on_conflict=board_key" in joined
     assert "/rest/v1/chapters?on_conflict=subject_id,chapter_key" in joined
     assert json.loads((workspace / "analysis" / "chapter_analysis.json").read_text(encoding="utf-8"))["chapter_title"] == "Electrochemistry"

@@ -80,8 +80,8 @@ export default function HomePage() {
               A chapter that was already read lists its topics here. Generate a topic that has not been built, or download and re-run one that has. The PDF is read only the first time a chapter is added.
             </p>
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
-              <Choice label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setGrade(value); if (file) void inspect(file, value, subject); }} />
-              <Choice label="Subject" value={subject} options={["Physics", "Chemistry"]} render={(value) => value} onChange={(value) => { setSubject(value); if (file) void inspect(file, grade, value); }} />
+              <SelectField label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setGrade(value); if (file) void inspect(file, value, subject); }} />
+              <SelectField label="Subject" value={subject} options={["Physics", "Chemistry"]} render={(value) => value} onChange={(value) => { setSubject(value); if (file) void inspect(file, grade, value); }} />
             </div>
           </section>
           <LibraryList
@@ -147,7 +147,7 @@ export default function HomePage() {
           <div className="rounded-2xl border border-[#e4e8ee] bg-white p-5 shadow-sm">
             <h2 className="text-sm font-semibold">How a topic runs</h2>
             <p className="mt-2 text-sm leading-6 text-[#607086]">
-              A listed chapter keeps its topics. Generate builds one topic. Download opens a finished lesson. Re-run builds that topic again. One generation runs at a time.
+              Generate continues a topic from the last saved step. Download opens a finished lesson. Re-run is the only fresh start. One generation runs at a time.
             </p>
             <p className="mt-3 text-sm leading-6 text-[#607086]">
               {health?.generation_mode === "openai"
@@ -162,7 +162,7 @@ export default function HomePage() {
           ) : null}
           <p className="text-xs leading-5 text-[#8090a3]">
             {health?.archive_enabled
-              ? "A finished chapter is copied to the saved library. An unfinished job still lives only on this server’s temporary disk."
+              ? "Each finished step of a topic is kept with the chapter. Generate continues from the last one."
               : `Files stay on this server’s temporary disk for about ${health?.retention_hours ?? 2} hours. A restart clears an unfinished job. It is not resumed automatically.`}
           </p>
         </aside>
@@ -177,7 +177,7 @@ function sameChapter(saved: LibraryChapter, title: string, number: number | null
   return titleMatch;
 }
 
-function Choice({
+function SelectField({
   label,
   value,
   options,
@@ -191,23 +191,19 @@ function Choice({
   onChange: (value: string) => void;
 }) {
   return (
-    <fieldset>
-      <legend className="text-sm font-medium">{label}</legend>
-      <div className="mt-2 grid grid-cols-2 gap-2">
+    <label className="block">
+      <span className="text-sm font-medium">{label}</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="mt-2 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 py-2 text-sm outline-none focus:border-[#1d4e89]"
+      >
         {options.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={value === option}
-            onClick={() => onChange(option)}
-            className={`rounded-xl border px-3 py-2 text-sm ${
-              value === option ? "border-[#123044] bg-[#123044] text-white" : "border-[#d0d5dd] bg-white"
-            }`}
-          >
+          <option key={option} value={option}>
             {render(option)}
-          </button>
+          </option>
         ))}
-      </div>
-    </fieldset>
+      </select>
+    </label>
   );
 }

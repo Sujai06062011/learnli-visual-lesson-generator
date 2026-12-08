@@ -61,12 +61,30 @@ def generate_saved(chapter_id: str, body: TopicRun) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=502, detail="The saved chapter analysis could not be read.") from exc
     pdf = _saved_pdf(chapter.get("pdf_path"))
+    if body.rerun:
+        for topic_key in body.topic_keys:
+            try:
+                archive.reset_topic_progress(chapter["analysis_path"], topic_key)
+            except Exception:
+                pass
+        checkpoints = {}
+    else:
+        checkpoints = {
+            topic_key: archive.fetch_checkpoint(chapter["analysis_path"], topic_key) for topic_key in body.topic_keys
+        }
     try:
-        job_id, topic_ids = open_saved_topic(chapter, analysis, body.topic_keys, pdf, rerun=body.rerun)
+        job_id, topic_ids, resume = open_saved_topic(
+            chapter,
+            analysis,
+            body.topic_keys,
+            pdf,
+            rerun=body.rerun,
+            checkpoints=checkpoints,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
-        manager.start(job_id, topic_ids=topic_ids, replace=body.rerun)
+        manager.start(job_id, resume_stage=None if body.rerun else resume, topic_ids=topic_ids, replace=body.rerun)
     except JobBusy as exc:
         raise HTTPException(status_code=409, detail=f"Another generation is already running ({exc}).") from exc
     return snapshot(job_id)

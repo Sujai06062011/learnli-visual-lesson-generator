@@ -61,7 +61,7 @@ export function LibraryList({
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">Saved chapters</p>
       <h2 className="mt-2 text-lg font-semibold">Grade {grade} {subject}</h2>
       <p className="mt-2 text-sm leading-6 text-[#607086]">
-        These topics were already identified. Generating one starts from that list. The PDF is not read again.
+        Generate continues a topic from the last saved step. Re-run starts that topic over. The PDF is not read again.
       </p>
       {chapters.length === 0 ? (
         <p className="mt-3 text-sm leading-6 text-[#607086]">
