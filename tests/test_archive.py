@@ -10,6 +10,40 @@ from schemas.models import ChapterAnalysis, TopicOutline
 from services import archive
 
 
+def test_a_cleared_download_is_restored_from_storage():
+    chapter = {
+        "id": "11111111-1111-1111-1111-111111111111",
+        "chapter_key": "02-electrochemistry",
+        "topics": [
+            {"topic_key": "2-8-corrosion", "title": "2.8 Corrosion", "position": 8, "status": "pending", "zip_path": None},
+            {
+                "topic_key": "2-6-batteries",
+                "title": "2.6 Batteries",
+                "position": 6,
+                "status": "ready",
+                "zip_path": "cbse/12/chemistry/02-electrochemistry/topics/2-6-batteries/lesson.zip",
+            },
+        ],
+    }
+    patched = []
+
+    def fake(method, url, **kwargs):
+        if method == "POST" and url.endswith("/storage/v1/object/list/lessons"):
+            if kwargs["json_body"]["prefix"].endswith("2-8-corrosion"):
+                return [{"name": "lesson.zip"}, {"name": "lesson.html"}]
+            return []
+        if method == "PATCH":
+            patched.append(kwargs["json_body"])
+            return []
+        raise AssertionError(url)
+
+    archive._restore_downloads(fake, chapter, "cbse", "12", "Chemistry")
+    assert chapter["topics"][0]["status"] == "ready"
+    assert chapter["topics"][0]["zip_path"].endswith("/topics/2-8-corrosion/lesson.zip")
+    assert patched[0]["zip_path"] == chapter["topics"][0]["zip_path"]
+    assert chapter["topics"][1]["zip_path"].endswith("2-6-batteries/lesson.zip")
+
+
 def test_archive_stays_quiet_without_supabase(monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)

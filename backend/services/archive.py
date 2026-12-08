@@ -143,6 +143,7 @@ def list_chapters(grade: str, subject: str, board: str = "cbse", request: Reques
     for chapter in chapters:
         topics = chapter.get("topics") or []
         chapter["topics"] = sorted(topics, key=lambda item: item.get("position") or 0)
+        _restore_downloads(call, chapter, board, grade, subject)
     return chapters
 
 
@@ -346,6 +347,53 @@ def _place(call: Request, board: str, grade: str, subject: str, number: int | No
     stored_chapter_key = chapter_key(number, title)
     prefix = storage_prefix(board_key, key, slug(subject), stored_chapter_key)
     return str(subject_row["id"]), prefix, stored_chapter_key
+
+
+def _restore_downloads(call: Request, chapter: dict[str, Any], board: str, grade: str, subject: str) -> None:
+    """A later topic run used to clear the download path. The file is still in storage."""
+    chapter_key_value = chapter.get("chapter_key")
+    chapter_id = chapter.get("id")
+    if not chapter_key_value or not chapter_id:
+        return
+    prefix = storage_prefix(board, grade, subject, str(chapter_key_value))
+    for topic in chapter.get("topics") or []:
+        if topic.get("zip_path") or not topic.get("topic_key"):
+            continue
+        folder = f"{prefix}/topics/{topic['topic_key']}"
+        try:
+            names = _object_names(call, folder)
+        except Exception:
+            continue
+        if "lesson.zip" not in names:
+            continue
+        payload: dict[str, Any] = {"status": "ready", "zip_path": f"{folder}/lesson.zip"}
+        if "lesson.html" in names:
+            payload["lesson_path"] = f"{folder}/lesson.html"
+        try:
+            _request(
+                call,
+                "PATCH",
+                f"/rest/v1/topics?chapter_id=eq.{chapter_id}&topic_key=eq.{_query(str(topic['topic_key']))}",
+                json_body=payload,
+                prefer="return=minimal",
+            )
+        except Exception:
+            logger.warning("Could not restore the download for %s", topic["topic_key"], exc_info=True)
+            continue
+        topic["status"] = "ready"
+        topic["zip_path"] = payload["zip_path"]
+
+
+def _object_names(call: Request, folder: str) -> set[str]:
+    rows = _request(
+        call,
+        "POST",
+        "/storage/v1/object/list/lessons",
+        json_body={"prefix": folder, "limit": 100},
+    )
+    if not isinstance(rows, list):
+        return set()
+    return {str(row.get("name")) for row in rows if isinstance(row, dict) and row.get("name")}
 
 
 def _topic_prefix(analysis_path: str, topic_key: str) -> str:
