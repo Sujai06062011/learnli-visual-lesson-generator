@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 import threading
 from pathlib import Path
 
@@ -37,6 +38,7 @@ def run_job(
     cancel: threading.Event,
     resume_stage: str | None = None,
     topic_ids: list[str] | None = None,
+    replace: bool = False,
 ) -> None:
     job = repository.get_job(job_id)
     if job is None:
@@ -76,10 +78,12 @@ def run_job(
             for topic in selected:
                 _check_cancel(cancel)
                 lesson_path = workspace / "html" / topic.id / "lesson.html"
-                if lesson_path.exists():
+                if lesson_path.exists() and not replace:
                     repository.update_topic(job_id, topic.id, status="completed", detail="Lesson files are ready")
                     repository.add_event(job_id, f"{topic.title} is already generated.", stage_id="topics", topic_id=topic.id)
                     continue
+                if replace:
+                    _clear_topic(workspace, topic.id)
                 repository.update_job(job_id, current_topic=topic.title)
                 repository.update_topic(job_id, topic.id, status="in_progress", detail="Starting")
                 _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage if len(selected) == 1 else None)
@@ -189,6 +193,24 @@ def _chapter_stages(job_id: str, workspace: Path, cancel: threading.Event) -> No
         chapter_name=chosen,
         chapter_number=analysis.chapter_number,
     )
+
+
+def _clear_topic(workspace: Path, topic_id: str) -> None:
+    for path in (
+        workspace / "content" / f"{topic_id}.json",
+        workspace / "storyboards" / f"{topic_id}.json",
+        workspace / "reviews" / f"{topic_id}.json",
+        workspace / "svg" / f"{topic_id}.json",
+        workspace / "reports" / f"{topic_id}.json",
+    ):
+        path.unlink(missing_ok=True)
+    for folder in (
+        workspace / "html" / topic_id,
+        workspace / "svg" / "frames" / topic_id,
+        workspace / "screenshots" / topic_id,
+    ):
+        if folder.exists():
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _restore_topic(job_id: str, topic) -> None:

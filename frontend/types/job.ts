@@ -119,5 +119,6 @@ export type LibraryChapter = {
   title: string;
   chapter_number: number | null;
   page_count: number | null;
+  analysis_path?: string | null;
   topics: LibraryTopic[];
 };

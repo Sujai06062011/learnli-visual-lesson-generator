@@ -7,6 +7,7 @@ The service role key is used only on the API server.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Any, Callable
 
@@ -48,22 +49,19 @@ def sync_job(job_id: str, request: Request | None = None) -> None:
     if pdf_path.exists():
         _upload(call, pdf_object, pdf_path.read_bytes(), "application/pdf")
     _upload(call, analysis_object, analysis_path.read_bytes(), "application/json")
-    chapter = _upsert(
-        call,
-        "chapters",
-        "subject_id,chapter_key",
-        {
-            "subject_id": subject_id,
-            "chapter_key": stored_chapter_key,
-            "chapter_number": analysis.chapter_number,
-            "title": analysis.chapter_title,
-            "source_filename": job.get("filename") or "",
-            "page_count": job.get("page_count"),
-            "pdf_path": pdf_object if pdf_path.exists() else None,
-            "analysis_path": analysis_object,
-            "updated_at": repository.utc_now(),
-        },
-    )
+    chapter_payload = {
+        "subject_id": subject_id,
+        "chapter_key": stored_chapter_key,
+        "chapter_number": analysis.chapter_number,
+        "title": analysis.chapter_title,
+        "source_filename": job.get("filename") or "",
+        "page_count": job.get("page_count"),
+        "analysis_path": analysis_object,
+        "updated_at": repository.utc_now(),
+    }
+    if pdf_path.exists():
+        chapter_payload["pdf_path"] = pdf_object
+    chapter = _upsert(call, "chapters", "subject_id,chapter_key", chapter_payload)
     chapter_id = str(chapter["id"])
     rows: list[dict[str, Any]] = []
     keys: list[str] = []
@@ -129,7 +127,7 @@ def list_chapters(grade: str, subject: str, board: str = "cbse", request: Reques
         "GET",
         "/rest/v1/chapters"
         f"?subject_id=eq.{subject_row['id']}"
-        "&select=id,chapter_key,chapter_number,title,page_count,updated_at,"
+        "&select=id,chapter_key,chapter_number,title,page_count,analysis_path,updated_at,"
         "topics(topic_key,title,position,status,zip_path)"
         "&order=chapter_number.asc.nullslast,title.asc",
     )
@@ -138,6 +136,48 @@ def list_chapters(grade: str, subject: str, board: str = "cbse", request: Reques
         topics = chapter.get("topics") or []
         chapter["topics"] = sorted(topics, key=lambda item: item.get("position") or 0)
     return chapters
+
+
+_CHAPTER_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+
+def get_chapter(chapter_id: str, request: Request | None = None) -> dict[str, Any] | None:
+    if not _CHAPTER_ID.match(chapter_id or ""):
+        raise ValueError("That chapter is not in the library.")
+    if not settings.archive_enabled:
+        return None
+    call = request or _http
+    row = _first(
+        call,
+        "/rest/v1/chapters"
+        f"?id=eq.{chapter_id}"
+        "&select=id,chapter_key,chapter_number,title,page_count,pdf_path,analysis_path,source_filename,"
+        "subjects(name,grades(grade_key,boards(board_key))),"
+        "topics(topic_key,title,position,status,zip_path)",
+    )
+    if row is None:
+        return None
+    return normalize_chapter(row)
+
+
+def normalize_chapter(row: dict[str, Any]) -> dict[str, Any]:
+    subject = _one(row.get("subjects"))
+    grade = _one(subject.get("grades"))
+    board = _one(grade.get("boards"))
+    topics = sorted(row.get("topics") or [], key=lambda item: item.get("position") or 0)
+    return {
+        "id": row.get("id"),
+        "title": row.get("title") or "",
+        "chapter_number": row.get("chapter_number"),
+        "page_count": row.get("page_count"),
+        "pdf_path": row.get("pdf_path"),
+        "analysis_path": row.get("analysis_path"),
+        "source_filename": row.get("source_filename") or "chapter.pdf",
+        "subject": subject.get("name") or "",
+        "grade": str(grade.get("grade_key") or ""),
+        "board": board.get("board_key") or "cbse",
+        "topics": topics,
+    }
 
 
 def download(object_path: str, request: Request | None = None) -> tuple[bytes, str, str]:
@@ -221,6 +261,14 @@ def _place(call: Request, board: str, grade: str, subject: str, number: int | No
     stored_chapter_key = chapter_key(number, title)
     prefix = storage_prefix(board_key, key, slug(subject), stored_chapter_key)
     return str(subject_row["id"]), prefix, stored_chapter_key
+
+
+def _one(value: Any) -> dict[str, Any]:
+    if isinstance(value, list):
+        return value[0] if value else {}
+    if isinstance(value, dict):
+        return value
+    return {}
 
 
 def _first(call: Request, path: str) -> dict[str, Any] | None:

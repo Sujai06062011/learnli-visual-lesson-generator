@@ -47,7 +47,7 @@ export default function JobPage() {
     <AppShell>
       <div className="mb-5 flex items-center justify-between gap-3">
         <Link href="/" className="text-sm text-[#1d4e89]">
-          New job
+          Chapters
         </Link>
         {job?.download_ready ? (
           <Link href={`/jobs/${id}/results`} className="rounded-lg bg-[#123044] px-3 py-2 text-sm font-medium text-white">

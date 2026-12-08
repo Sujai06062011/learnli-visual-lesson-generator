@@ -24,6 +24,14 @@ export function libraryFileUrl(path: string) {
   return `/api/library/file?path=${encodeURIComponent(path)}`;
 }
 
+export function generateLibraryTopic(chapterId: string, topicKey: string, rerun: boolean) {
+  return fetch(`/api/library/chapters/${chapterId}/generate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ topic_keys: [topicKey], rerun }),
+  }).then((response) => parse<Job>(response));
+}
+
 export function createJob(form: FormData) {
   return fetch("/api/jobs", { method: "POST", body: form }).then((response) => parse<Job>(response));
 }

@@ -2,14 +2,27 @@
 
 from __future__ import annotations
 
+import json
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from api.deps import authorize
 from config import settings
+from database import repository
+from schemas.models import ChapterAnalysis
 from services import archive
+from services.job_manager import JobBusy, manager
+from services.library_run import open_saved_topic
+from services.progress_manager import snapshot
 
 router = APIRouter(prefix="/library", dependencies=[Depends(authorize)])
+
+
+class TopicRun(BaseModel):
+    topic_keys: list[str] = Field(min_length=1, max_length=20)
+    rerun: bool = False
 
 @router.get("")
 def saved(grade: str = Query(...), subject: str = Query(...), board: str = Query("cbse")) -> dict:
@@ -25,6 +38,40 @@ def saved(grade: str = Query(...), subject: str = Query(...), board: str = Query
     return {"enabled": True, "chapters": chapters}
 
 
+@router.post("/chapters/{chapter_id}/generate")
+def generate_saved(chapter_id: str, body: TopicRun) -> dict:
+    if not settings.archive_enabled:
+        raise HTTPException(status_code=404, detail="The library is not configured.")
+    active = repository.active_job()
+    if active:
+        raise HTTPException(status_code=409, detail=f"Another generation is already running ({active['id']}).")
+    try:
+        chapter = archive.get_chapter(chapter_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="The saved chapter could not be read.") from exc
+    if chapter is None:
+        raise HTTPException(status_code=404, detail="That chapter is not in the library.")
+    if not chapter.get("analysis_path"):
+        raise HTTPException(status_code=409, detail="This chapter has no saved analysis. Add the PDF once.")
+    try:
+        raw, _, _ = archive.download(chapter["analysis_path"])
+        analysis = ChapterAnalysis.model_validate(json.loads(raw))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="The saved chapter analysis could not be read.") from exc
+    pdf = _saved_pdf(chapter.get("pdf_path"))
+    try:
+        job_id, topic_ids = open_saved_topic(chapter, analysis, body.topic_keys, pdf, rerun=body.rerun)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        manager.start(job_id, topic_ids=topic_ids, replace=body.rerun)
+    except JobBusy as exc:
+        raise HTTPException(status_code=409, detail=f"Another generation is already running ({exc}).") from exc
+    return snapshot(job_id)
+
+
 @router.get("/file")
 def file(path: str = Query(...)) -> Response:
     if not settings.archive_enabled:
@@ -36,6 +83,16 @@ def file(path: str = Query(...)) -> Response:
     except Exception as exc:
         raise HTTPException(status_code=502, detail="The saved file could not be downloaded.") from exc
     return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def _saved_pdf(path: str | None) -> bytes | None:
+    if not path:
+        return None
+    try:
+        content, _, _ = archive.download(path)
+    except Exception:
+        return None
+    return content
 
 
 def _label(value: str, name: str) -> str:

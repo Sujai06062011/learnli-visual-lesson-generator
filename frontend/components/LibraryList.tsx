@@ -1,12 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getLibrary, libraryFileUrl } from "@/services/api";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { generateLibraryTopic, getLibrary, libraryFileUrl } from "@/services/api";
 import type { LibraryChapter } from "@/types/job";
 
-export function LibraryList({ grade, subject }: { grade: string; subject: string }) {
+export function LibraryList({
+  grade,
+  subject,
+  onChapters,
+}: {
+  grade: string;
+  subject: string;
+  onChapters?: (chapters: LibraryChapter[]) => void;
+}) {
+  const router = useRouter();
   const [enabled, setEnabled] = useState(false);
   const [chapters, setChapters] = useState<LibraryChapter[]>([]);
+  const [busyKey, setBusyKey] = useState("");
+  const [error, setError] = useState("");
+  const onChaptersRef = useRef(onChapters);
+  onChaptersRef.current = onChapters;
 
   useEffect(() => {
     let cancelled = false;
@@ -15,24 +29,43 @@ export function LibraryList({ grade, subject }: { grade: string; subject: string
         if (cancelled) return;
         setEnabled(library.enabled);
         setChapters(library.chapters);
+        onChaptersRef.current?.(library.enabled ? library.chapters : []);
       })
       .catch(() => {
-        if (!cancelled) setEnabled(false);
+        if (!cancelled) {
+          setEnabled(false);
+          onChaptersRef.current?.([]);
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [grade, subject]);
 
+  async function run(chapter: LibraryChapter, topicKey: string, rerun: boolean) {
+    setBusyKey(topicKey);
+    setError("");
+    try {
+      const job = await generateLibraryTopic(chapter.id, topicKey, rerun);
+      router.push(`/jobs/${job.job_id}`);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The topic could not be started.");
+      setBusyKey("");
+    }
+  }
+
   if (!enabled) return null;
 
   return (
-    <section className="mt-6 rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
+    <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">Saved chapters</p>
       <h2 className="mt-2 text-lg font-semibold">Grade {grade} {subject}</h2>
+      <p className="mt-2 text-sm leading-6 text-[#607086]">
+        These topics were already identified. Generating one starts from that list. The PDF is not read again.
+      </p>
       {chapters.length === 0 ? (
         <p className="mt-3 text-sm leading-6 text-[#607086]">
-          No saved chapter for this grade and subject yet. A finished run is copied here and stays after the server restarts.
+          No saved chapter for this grade and subject yet. Add the PDF once. The topics stay here after that.
         </p>
       ) : (
         <ul className="mt-4 space-y-4">
@@ -47,11 +80,30 @@ export function LibraryList({ grade, subject }: { grade: string; subject: string
                   <li key={topic.topic_key} className="flex items-center justify-between gap-3 text-sm">
                     <span>{topic.title}</span>
                     {topic.zip_path ? (
-                      <a className="shrink-0 rounded-lg border border-[#d0d5dd] px-3 py-1.5" href={libraryFileUrl(topic.zip_path)}>
-                        Download
-                      </a>
+                      <span className="flex shrink-0 gap-2">
+                        <a className="rounded-lg border border-[#d0d5dd] px-3 py-1.5" href={libraryFileUrl(topic.zip_path)}>
+                          Download
+                        </a>
+                        <button
+                          type="button"
+                          disabled={busyKey !== ""}
+                          onClick={() => void run(chapter, topic.topic_key, true)}
+                          className="rounded-lg border border-[#d0d5dd] px-3 py-1.5 disabled:opacity-40"
+                        >
+                          {busyKey === topic.topic_key ? "Starting…" : "Re-run"}
+                        </button>
+                      </span>
+                    ) : chapter.analysis_path ? (
+                      <button
+                        type="button"
+                        disabled={busyKey !== ""}
+                        onClick={() => void run(chapter, topic.topic_key, false)}
+                        className="shrink-0 rounded-lg bg-[#123044] px-3 py-1.5 font-medium text-white disabled:opacity-40"
+                      >
+                        {busyKey === topic.topic_key ? "Starting…" : "Generate"}
+                      </button>
                     ) : (
-                      <span className="text-[#8090a3]">Not generated</span>
+                      <span className="text-[#8090a3]">Add the PDF once</span>
                     )}
                   </li>
                 ))}
@@ -60,6 +112,7 @@ export function LibraryList({ grade, subject }: { grade: string; subject: string
           ))}
         </ul>
       )}
+      {error ? <p className="mt-4 text-sm text-[#b42318]">{error}</p> : null}
     </section>
   );
 }

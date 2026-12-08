@@ -6,7 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { FileUploader } from "@/components/FileUploader";
 import { LibraryList } from "@/components/LibraryList";
 import { createJob, getHealth, startJob, updateChapter } from "@/services/api";
-import type { Health, Job } from "@/types/job";
+import type { Health, Job, LibraryChapter } from "@/types/job";
 
 export default function HomePage() {
   const router = useRouter();
@@ -16,6 +16,8 @@ export default function HomePage() {
   const [draft, setDraft] = useState<Job | null>(null);
   const [chapter, setChapter] = useState("");
   const [health, setHealth] = useState<Health | null>(null);
+  const [saved, setSaved] = useState<LibraryChapter[]>([]);
+  const [addOpen, setAddOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -65,51 +67,87 @@ export default function HomePage() {
     }
   }
 
+  const alreadySaved = draft ? saved.find((item) => sameChapter(item, chapter || draft.chapter_name, draft.chapter_number)) : undefined;
+
   return (
     <AppShell>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">New generation job</p>
-          <h1 className="mt-2 text-2xl font-semibold">Build a visual lesson from a chapter PDF</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#607086]">
-            Choose the grade and subject, upload the chapter, and confirm the detected title. OpenAI lists the topics. On the next screen you run one topic, several, or all of them.
-          </p>
-          <div className="mt-6 grid gap-5 sm:grid-cols-2">
-            <Choice label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setGrade(value); if (file) void inspect(file, value, subject); }} />
-            <Choice label="Subject" value={subject} options={["Physics", "Chemistry"]} render={(value) => value} onChange={(value) => { setSubject(value); if (file) void inspect(file, grade, value); }} />
-          </div>
-          <div className="mt-5">
-            <FileUploader file={file} onFile={(next) => void inspect(next)} error={error} />
-          </div>
-          {busy && !draft ? <p className="mt-4 text-sm text-[#1d4e89]">Reading the chapter title…</p> : null}
-          {draft ? (
-            <label className="mt-5 block">
-              <span className="text-sm font-medium">Detected chapter</span>
-              <input
-                value={chapter}
-                onChange={(event) => setChapter(event.target.value)}
-                className="mt-2 w-full rounded-xl border border-[#d0d5dd] px-3 py-2 text-sm outline-none focus:border-[#1d4e89]"
-              />
-              <span className="mt-1 block text-xs text-[#607086]">
-                {draft.page_count} pages. Correct the title if the detection is off. Topics are chosen when generation runs.
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">Visual lessons</p>
+            <h1 className="mt-2 text-2xl font-semibold">Choose a grade, then a chapter</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#607086]">
+              A chapter that was already read lists its topics here. Generate a topic that has not been built, or download and re-run one that has. The PDF is read only the first time a chapter is added.
+            </p>
+            <div className="mt-6 grid gap-5 sm:grid-cols-2">
+              <Choice label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setGrade(value); if (file) void inspect(file, value, subject); }} />
+              <Choice label="Subject" value={subject} options={["Physics", "Chemistry"]} render={(value) => value} onChange={(value) => { setSubject(value); if (file) void inspect(file, grade, value); }} />
+            </div>
+          </section>
+          <LibraryList
+            grade={grade}
+            subject={subject}
+            onChapters={(chapters) => {
+              setSaved(chapters);
+              setAddOpen(chapters.length === 0);
+            }}
+          />
+          <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
+            <button
+              type="button"
+              className="flex w-full items-center justify-between text-left"
+              aria-expanded={addOpen}
+              onClick={() => setAddOpen((open) => !open)}
+            >
+              <span>
+                <span className="block text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">First time only</span>
+                <span className="mt-1 block text-lg font-semibold">Add a chapter that is not listed</span>
               </span>
-            </label>
-          ) : null}
-          <button
-            type="button"
-            disabled={!draft || !chapter.trim() || busy}
-            onClick={generate}
-            className="mt-6 rounded-xl bg-[#123044] px-5 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {busy && draft ? "Starting…" : "Generate"}
-          </button>
-          <LibraryList grade={grade} subject={subject} />
-        </section>
+              <span className="text-sm text-[#607086]">{addOpen ? "Hide" : "Show"}</span>
+            </button>
+            {addOpen ? (
+              <div className="mt-5">
+                <p className="max-w-2xl text-sm leading-6 text-[#607086]">
+                  Upload the chapter PDF once. That reads the pages and saves the topic list. Later visits use the list above.
+                </p>
+                <div className="mt-5">
+                  <FileUploader file={file} onFile={(next) => void inspect(next)} error={error} />
+                </div>
+                {busy && !draft ? <p className="mt-4 text-sm text-[#1d4e89]">Reading the chapter title…</p> : null}
+                {draft ? (
+                  <label className="mt-5 block">
+                    <span className="text-sm font-medium">Detected chapter</span>
+                    <input
+                      value={chapter}
+                      onChange={(event) => setChapter(event.target.value)}
+                      className="mt-2 w-full rounded-xl border border-[#d0d5dd] px-3 py-2 text-sm outline-none focus:border-[#1d4e89]"
+                    />
+                    <span className="mt-1 block text-xs text-[#607086]">{draft.page_count} pages.</span>
+                  </label>
+                ) : null}
+                {alreadySaved?.analysis_path ? (
+                  <p className="mt-4 rounded-xl bg-[#f4f8fc] px-4 py-3 text-sm leading-6 text-[#1d4e89]">
+                    {alreadySaved.title} is already saved. Choose a topic in the list. This PDF will not be read again.
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!draft || !chapter.trim() || busy}
+                    onClick={generate}
+                    className="mt-6 rounded-xl bg-[#123044] px-5 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {busy && draft ? "Starting…" : "Read this chapter"}
+                  </button>
+                )}
+              </div>
+            ) : null}
+          </section>
+        </div>
         <aside className="space-y-4">
           <div className="rounded-2xl border border-[#e4e8ee] bg-white p-5 shadow-sm">
-            <h2 className="text-sm font-semibold">How this run works</h2>
+            <h2 className="text-sm font-semibold">How a topic runs</h2>
             <p className="mt-2 text-sm leading-6 text-[#607086]">
-              One generation runs at a time. Progress follows finished pages, topics and files. The package reaches 100% only when the ZIP is ready.
+              A listed chapter keeps its topics. Generate builds one topic. Download opens a finished lesson. Re-run builds that topic again. One generation runs at a time.
             </p>
             <p className="mt-3 text-sm leading-6 text-[#607086]">
               {health?.generation_mode === "openai"
@@ -131,6 +169,12 @@ export default function HomePage() {
       </div>
     </AppShell>
   );
+}
+
+function sameChapter(saved: LibraryChapter, title: string, number: number | null) {
+  const titleMatch = saved.title.trim().toLowerCase() === title.trim().toLowerCase();
+  if (number && saved.chapter_number) return saved.chapter_number === number && titleMatch;
+  return titleMatch;
 }
 
 function Choice({
