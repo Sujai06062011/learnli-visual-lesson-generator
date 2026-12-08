@@ -28,7 +28,9 @@ _ROUNDS = 210_000
 
 
 class AuthFailed(Exception):
-    pass
+    def __init__(self, message: str = "That username or password is not correct.", mode: str = "ready"):
+        super().__init__(message)
+        self.mode = mode
 
 
 class AccountsUnreachable(Exception):
@@ -68,19 +70,19 @@ def login(username: str, password: str, *, request=None) -> dict:
         _sign_in(typed or "(blank)", "", False, request)
         raise AuthFailed("That username or password is not correct.")
     if not settings.archive_enabled:
-        return _shared(typed, password, request)
+        return _shared(typed, password, request, mode="off")
     try:
         ready = _has_users(request)
     except AccountsUnreachable:
         raise
     except _MissingTable:
-        return _shared(typed, password, request)
+        return _shared(typed, password, request, mode="missing")
     if not ready:
-        return _shared(typed, password, request)
+        return _shared(typed, password, request, mode="empty")
     found = _find_username(typed.lower(), request)
     if found is None or not found.get("active") or not verify_password(password, str(found.get("password_hash") or "")):
         _sign_in(typed, str((found or {}).get("id") or ""), False, request)
-        raise AuthFailed("That username or password is not correct.")
+        raise AuthFailed(mode="ready")
     _sign_in(found["display_name"], found["id"], True, request)
     return {"id": found["id"], "username": found["display_name"], "source": "account"}
 
@@ -301,11 +303,11 @@ class _MissingTable(Exception):
     pass
 
 
-def _shared(username: str, password: str, request) -> dict:
+def _shared(username: str, password: str, request, mode: str) -> dict:
     expected = settings.team_access_password
     if not expected or len(password) != len(expected) or not hmac.compare_digest(password, expected):
         _sign_in(username, "", False, request)
-        raise AuthFailed("That username or password is not correct.")
+        raise AuthFailed(mode=mode)
     _sign_in(username, "", True, request)
     return {"id": "", "username": username, "source": "shared"}
 

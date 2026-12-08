@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { backendOrigin, ensureBackend } from "@/lib/backend";
 import { crossSiteWrite } from "@/lib/same-origin";
-import { cookieName, passwordRequired, sessionSecret, signSession } from "@/lib/session";
+import { cookieName, passwordRequired, sessionSecret, signSession, tokensMatch } from "@/lib/session";
 
 const attempts = new Map<string, { count: number; resetAt: number }>();
 
@@ -32,7 +32,27 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ detail: "The account service is not available." }, { status: 503 });
   }
-  const data = (await upstream.json().catch(() => ({}))) as { id?: string; username?: string; detail?: string };
+  const data = (await upstream.json().catch(() => ({}))) as {
+    id?: string;
+    username?: string;
+    detail?: string;
+    account_mode?: string;
+  };
+  const typedName = (body.username || "").trim();
+  const typedPassword = body.password || "";
+  const sharedPassword = process.env.TEAM_ACCESS_PASSWORD || "";
+  const sharedStillOpens = data.account_mode !== undefined && data.account_mode !== "ready";
+  if (
+    (!upstream.ok || !data.username) &&
+    sharedStillOpens &&
+    typedName &&
+    sharedPassword &&
+    tokensMatch(typedPassword, sharedPassword)
+  ) {
+    data.id = "";
+    data.username = typedName;
+    upstream = new Response(null, { status: 200 });
+  }
   if (!upstream.ok || !data.username) {
     const current = attempts.get(ip);
     attempts.set(ip, {

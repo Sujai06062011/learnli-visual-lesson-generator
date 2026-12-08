@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from api.deps import authorize
@@ -27,7 +28,7 @@ def login(body: LoginBody) -> dict:
     try:
         return accounts.login(body.username, body.password)
     except accounts.AuthFailed as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
+        return JSONResponse(status_code=401, content={"detail": str(exc), "account_mode": exc.mode})
     except accounts.AccountsUnreachable as exc:
         raise HTTPException(status_code=503, detail="The account list could not be reached.") from exc
 

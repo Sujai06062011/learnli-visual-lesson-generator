@@ -39,7 +39,9 @@ function LoginForm() {
     <AppShell>
       <form onSubmit={submit} className="mx-auto max-w-md rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
         <h1 className="text-xl font-semibold">Team sign-in</h1>
-        <p className="mt-2 text-sm text-[#607086]">This generator is for the LearnLI team. Sign in with the username and password created for you.</p>
+        <p className="mt-2 text-sm text-[#607086]">
+          Sign in with the username and password from Activity. Until the first account exists, the shared team password still opens this page.
+        </p>
         <label className="mt-5 block text-sm font-medium">
           Username
           <input

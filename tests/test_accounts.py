@@ -34,8 +34,9 @@ def test_shared_password_is_used_when_no_account_table_exists(monkeypatch):
         "username": "Sujai",
         "source": "shared",
     }
-    with pytest.raises(accounts.AuthFailed):
+    with pytest.raises(accounts.AuthFailed) as rejected:
         accounts.login("Sujai", "wrong-pass", request=request)
+    assert rejected.value.mode == "missing"
 
 
 def test_existing_accounts_reject_the_shared_password(monkeypatch):
@@ -63,8 +64,9 @@ def test_existing_accounts_reject_the_shared_password(monkeypatch):
 
     assert accounts.login("Sujai", "personal-pass", request=request)["id"] == "user-1"
     assert writes[-1]["success"] is True
-    with pytest.raises(accounts.AuthFailed):
+    with pytest.raises(accounts.AuthFailed) as rejected:
         accounts.login("Sujai", "studio-pass", request=request)
+    assert rejected.value.mode == "ready"
     assert writes[-1]["success"] is False
     assert headers_are_not_bearer(request)
 
