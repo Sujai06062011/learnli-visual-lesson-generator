@@ -84,7 +84,15 @@ def generate_saved(chapter_id: str, body: TopicRun) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     try:
-        manager.start(job_id, resume_stage=None if body.rerun else resume, topic_ids=topic_ids, replace=body.rerun)
+        titles = [topic.title for topic in analysis.topics if topic.id in set(topic_ids)]
+        manager.start(
+            job_id,
+            resume_stage=None if body.rerun else resume,
+            topic_ids=topic_ids,
+            replace=body.rerun,
+            action="rerun" if body.rerun else "generate",
+            topic_label=", ".join(titles),
+        )
     except JobBusy as exc:
         raise HTTPException(status_code=409, detail=f"Another generation is already running ({exc}).") from exc
     return snapshot(job_id)

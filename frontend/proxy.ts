@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { cookieName, passwordRequired, readSession } from "./lib/session";
+import { cookieName, passwordRequired, readSession, sessionSecret } from "./lib/session";
 
 export function proxy(request: NextRequest) {
   if (!passwordRequired()) return NextResponse.next();
@@ -9,8 +9,8 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
   const cookie = request.cookies.get(cookieName())?.value || "";
-  const username = readSession(cookie, process.env.TEAM_ACCESS_PASSWORD || "");
-  if (username) return NextResponse.next();
+  const user = readSession(cookie, sessionSecret());
+  if (user) return NextResponse.next();
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ detail: "Sign in required." }, { status: 401 });
   }

@@ -29,6 +29,8 @@ class JobManager:
         resume_stage: str | None = None,
         topic_ids: list[str] | None = None,
         replace: bool = False,
+        action: str = "generate",
+        topic_label: str = "",
     ) -> None:
         with self._lock:
             active = repository.active_job()
@@ -39,6 +41,7 @@ class JobManager:
             self._current = job_id
             self._cancel[job_id] = threading.Event()
         repository.update_job(job_id, status="queued", error=None)
+        _remember_actor(job_id, action, topic_label)
 
         def _run() -> None:
             try:
@@ -72,6 +75,18 @@ class JobManager:
             return False
         event.set()
         return True
+
+
+def _remember_actor(job_id: str, action: str, topic_label: str) -> None:
+    from services.accounts import open_run
+    from services.actor import current_actor
+
+    actor = current_actor()
+    try:
+        repository.update_job(job_id, actor_id=actor["id"], actor_name=actor["username"])
+    except Exception:
+        logger.warning("Could not store who started %s", job_id, exc_info=True)
+    open_run(job_id, action=action, topic_label=topic_label)
 
 
 manager = JobManager()

@@ -7,9 +7,11 @@ import hmac
 from fastapi import HTTPException, Request
 
 from config import settings
+from services.actor import set_actor
 
 
 def authorize(request: Request) -> None:
+    set_actor(request.headers.get("x-actor-id", ""), request.headers.get("x-actor-name", ""))
     expected = settings.internal_api_token
     supplied = request.headers.get("x-internal-token", "")
     if expected:

@@ -270,6 +270,19 @@ def _record(
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(row) + "\n")
+    if status == "ok":
+        try:
+            from services.accounts import note_usage
+
+            note_usage(
+                job_id=bound["job_id"],
+                stage=stage,
+                model=model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+        except Exception:
+            logger.exception("Could not record token use for the signed-in user")
     try:
         from database import repository
 

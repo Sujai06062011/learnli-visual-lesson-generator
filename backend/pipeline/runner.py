@@ -134,6 +134,7 @@ def run_job(
         refresh(job_id)
     finally:
         _archive(job_id)
+        _remember_finish(job_id)
 
 
 def _fail_open_topic(job_id: str, message: str) -> None:
@@ -146,6 +147,16 @@ def _fail_open_topic(job_id: str, message: str) -> None:
             if row["status"] == "in_progress":
                 repository.set_topic_stage(job_id, topic["topic_id"], row["stage_id"], "failed", detail)
                 repository.set_stage(job_id, row["stage_id"], "failed", detail)
+
+
+def _remember_finish(job_id: str) -> None:
+    try:
+        from services.accounts import finish_run
+
+        job = repository.get_job(job_id) or {}
+        finish_run(job_id, str(job.get("status") or ""))
+    except Exception:
+        logger.warning("Could not close the account record for %s", job_id, exc_info=True)
 
 
 def _archive(job_id: str) -> None:

@@ -99,7 +99,7 @@ def start_job(job_id: str) -> dict:
     if not (job.get("chapter_name") or "").strip():
         raise HTTPException(status_code=422, detail="Confirm the chapter name before generating.")
     try:
-        manager.start(job_id)
+        manager.start(job_id, action="read-chapter")
     except JobBusy as exc:
         raise HTTPException(status_code=409, detail=f"Another generation is already running ({exc}).") from exc
     repository.add_event(job_id, "Generation started.", stage_id="extract")
@@ -119,7 +119,7 @@ def generate_topics(job_id: str, selection: TopicSelection) -> dict:
     if unknown:
         raise HTTPException(status_code=422, detail="One of the selected topics is not in this chapter.")
     try:
-        manager.start(job_id, topic_ids=topic_ids)
+        manager.start(job_id, topic_ids=topic_ids, action="generate", topic_label=", ".join(topic_ids))
     except JobBusy as exc:
         raise HTTPException(status_code=409, detail=f"Another generation is already running ({exc}).") from exc
     repository.add_event(job_id, f"Generating {len(topic_ids)} selected topic{'s' if len(topic_ids) != 1 else ''}.", stage_id="content")
@@ -222,7 +222,7 @@ def retry(job_id: str) -> dict:
         raise HTTPException(status_code=409, detail="Only a failed job can be retried.")
     topic_ids, stage = retry_target(job_id)
     try:
-        manager.start(job_id, resume_stage=stage, topic_ids=topic_ids)
+        manager.start(job_id, resume_stage=stage, topic_ids=topic_ids, action="retry", topic_label=", ".join(topic_ids or []))
     except JobBusy as exc:
         raise HTTPException(status_code=409, detail=f"Another generation is already running ({exc}).") from exc
     repository.add_event(job_id, f"Retrying from {stage or 'the failed step'}.", stage_id=stage)

@@ -57,7 +57,9 @@ def _connect() -> sqlite3.Connection:
             generation_mode TEXT,
             eta_seconds INTEGER,
             resume_topic_index INTEGER NOT NULL DEFAULT 0,
-            resume_stage TEXT
+            resume_stage TEXT,
+            actor_id TEXT NOT NULL DEFAULT '',
+            actor_name TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS stages (
             job_id TEXT NOT NULL,
@@ -102,6 +104,11 @@ def _connect() -> sqlite3.Connection:
         );
         """
     )
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)")}
+    if "actor_id" not in columns:
+        conn.execute("ALTER TABLE jobs ADD COLUMN actor_id TEXT NOT NULL DEFAULT ''")
+    if "actor_name" not in columns:
+        conn.execute("ALTER TABLE jobs ADD COLUMN actor_name TEXT NOT NULL DEFAULT ''")
     _connection = conn
     return conn
 
