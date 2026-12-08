@@ -10,7 +10,8 @@ from config import settings
 from services.actor import set_actor
 
 
-def authorize(request: Request) -> None:
+async def authorize(request: Request) -> None:
+    # This stays async. A normal function runs on a side thread, and the signed-in name set there is discarded before the route runs.
     set_actor(request.headers.get("x-actor-id", ""), request.headers.get("x-actor-name", ""))
     expected = settings.internal_api_token
     supplied = request.headers.get("x-internal-token", "")

@@ -123,6 +123,27 @@ def test_new_account_rejects_a_short_password():
         accounts.create_user("Sujai", "short")
 
 
+def test_a_signed_in_name_can_open_activity(monkeypatch):
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "token")
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from api.accounts import router
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    client = TestClient(app)
+    response = client.get(
+        "/api/accounts/activity",
+        headers={"x-internal-token": "token", "x-actor-name": "Sujai"},
+    )
+    assert response.status_code == 200
+    assert response.json()["enabled"] is False
+    missing = client.get("/api/accounts/activity", headers={"x-internal-token": "token"})
+    assert missing.status_code == 401
+
+
 def headers_are_not_bearer(request) -> bool:
     status = {}
 

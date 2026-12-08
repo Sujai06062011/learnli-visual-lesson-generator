@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from api.deps import authorize
 from services import accounts
-from services.actor import current_actor
+from services.actor import current_actor, set_actor
 
 router = APIRouter(prefix="/accounts", dependencies=[Depends(authorize)])
 
@@ -34,14 +34,14 @@ def login(body: LoginBody) -> dict:
 
 
 @router.get("/users")
-def users() -> dict:
-    _require_member()
+def users(request: Request) -> dict:
+    _require_member(request)
     return {"users": accounts.list_users()}
 
 
 @router.post("/users")
-def add_user(body: NewUser) -> dict:
-    _require_member()
+def add_user(body: NewUser, request: Request) -> dict:
+    _require_member(request)
     try:
         return accounts.create_user(body.username, body.password)
     except accounts.AccountRejected as exc:
@@ -51,12 +51,13 @@ def add_user(body: NewUser) -> dict:
 
 
 @router.get("/activity")
-def activity() -> dict:
-    _require_member()
+def activity(request: Request) -> dict:
+    _require_member(request)
     return accounts.activity()
 
 
-def _require_member() -> None:
+def _require_member(request: Request) -> None:
+    set_actor(request.headers.get("x-actor-id", ""), request.headers.get("x-actor-name", ""))
     actor = current_actor()
     if not actor["username"]:
         raise HTTPException(status_code=401, detail="Sign in required.")
