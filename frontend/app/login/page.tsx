@@ -15,6 +15,7 @@ export default function LoginPage() {
 function LoginForm() {
   const router = useRouter();
   const search = useSearchParams();
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
@@ -24,7 +25,7 @@ function LoginForm() {
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ username, password }),
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
@@ -38,8 +39,19 @@ function LoginForm() {
     <AppShell>
       <form onSubmit={submit} className="mx-auto max-w-md rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
         <h1 className="text-xl font-semibold">Team sign-in</h1>
-        <p className="mt-2 text-sm text-[#607086]">This generator is for the LearnLI team. Enter the shared password.</p>
+        <p className="mt-2 text-sm text-[#607086]">This generator is for the LearnLI team. Enter your username and password.</p>
         <label className="mt-5 block text-sm font-medium">
+          Username
+          <input
+            type="text"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            className="mt-2 w-full rounded-xl border border-[#d0d5dd] px-3 py-2"
+            autoComplete="username"
+            maxLength={80}
+          />
+        </label>
+        <label className="mt-4 block text-sm font-medium">
           Password
           <input
             type="password"
@@ -51,7 +63,7 @@ function LoginForm() {
         </label>
         {error ? <p className="mt-3 text-sm text-[#b42318]">{error}</p> : null}
         <button type="submit" className="mt-5 rounded-xl bg-[#123044] px-4 py-2 text-sm font-medium text-white">
-          Continue
+          Sign in
         </button>
       </form>
     </AppShell>

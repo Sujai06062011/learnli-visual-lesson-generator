@@ -51,6 +51,6 @@ The Next.js app can run on Vercel and the API on Railway. Set `BACKEND_URL` on t
 
 To keep a finished chapter after a Railway redeploy, run `supabase/schema.sql` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the API only. The library is split by syllabus: a board such as CBSE, ICSE, or a state board, then that board's grades from KG through Class 12, then the subjects and chapters for each grade. The current generator files its lessons under CBSE. Generation still runs when those two values are empty. After a chapter is saved, the home page starts the chosen topic from that analysis.
 
-If the app is reachable by anyone, set `TEAM_ACCESS_PASSWORD`. That password is the sign-in gate. It does not turn generation on or off. Generation needs `OPENAI_API_KEY`. Choose a private or team audience for a hosted copy. The API refuses non-loopback clients unless the internal token matches.
+If the app is reachable by anyone, set `TEAM_ACCESS_PASSWORD`. Sign-in asks for a username and that password. Set `TEAM_ACCESS_USERNAME` as well when only one name should be accepted. The header shows the signed-in name and Log out. The password does not turn generation on or off. Generation needs `OPENAI_API_KEY`. Choose a private or team audience for a hosted copy. The API refuses non-loopback clients unless the internal token matches.
 
 Browser checks need Playwright Chromium. If it is missing, that stage is skipped and the reason is stored on the job. The package can still be downloaded.

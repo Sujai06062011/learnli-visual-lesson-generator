@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { SignedIn } from "@/components/SignedIn";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -15,7 +16,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="block text-lg font-semibold leading-tight">Visual Generator</span>
             </span>
           </Link>
-          <p className="hidden text-sm text-[#607086] sm:block">Internal chapter studio</p>
+          <SignedIn />
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-5 py-8">{children}</main>
