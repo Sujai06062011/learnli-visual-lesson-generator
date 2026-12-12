@@ -12,6 +12,7 @@ export default function HomePage() {
   const router = useRouter();
   const [grade, setGrade] = useState("12");
   const [subject, setSubject] = useState("Chemistry");
+  const [strictLayout, setStrictLayout] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [draft, setDraft] = useState<Job | null>(null);
   const [chapter, setChapter] = useState("");
@@ -26,7 +27,7 @@ export default function HomePage() {
     getHealth().then(setHealth).catch(() => setHealth(null));
   }, []);
 
-  async function inspect(next: File | null, nextGrade = grade, nextSubject = subject) {
+  async function inspect(next: File | null, nextGrade = grade, nextSubject = subject, nextStrict = strictLayout) {
     setFile(next);
     setDraft(null);
     setChapter("");
@@ -41,6 +42,7 @@ export default function HomePage() {
       const form = new FormData();
       form.set("grade", nextGrade);
       form.set("subject", nextSubject);
+      form.set("strict_layout", nextStrict ? "1" : "0");
       form.set("file", next);
       const job = await createJob(form);
       setDraft(job);
@@ -118,12 +120,29 @@ export default function HomePage() {
             </p>
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
               <SelectField label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setLibraryLoading(true); setSaved([]); setGrade(value); if (file) void inspect(file, value, subject); }} />
-              <SelectField label="Subject" value={subject} options={["Physics", "Chemistry"]} render={(value) => value} onChange={(value) => { setLibraryLoading(true); setSaved([]); setSubject(value); if (file) void inspect(file, grade, value); }} />
+              <SelectField label="Subject" value={subject} options={["Physics", "Chemistry", "Biology"]} render={(value) => value} onChange={(value) => { setLibraryLoading(true); setSaved([]); setSubject(value); if (file) void inspect(file, grade, value); }} />
             </div>
+            <label className="mt-5 flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={strictLayout}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  setStrictLayout(next);
+                  if (file) void inspect(file, grade, subject, next);
+                }}
+              />
+              <span>
+                <span className="font-medium">Three sections, three steps each</span>
+                <span className="mt-1 block text-[#607086]">On for Physics and Chemistry. Turn it off for a biology lesson that follows the headings in the topic, with at most 20 pictures.</span>
+              </span>
+            </label>
           </section>
           <LibraryList
             grade={grade}
             subject={subject}
+            strictLayout={strictLayout}
             onStatus={(status) => {
               setLibraryLoading(status.loading);
               if (!status.loading) setSaved(status.chapters);

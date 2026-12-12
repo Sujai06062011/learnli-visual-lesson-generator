@@ -105,10 +105,22 @@ def _num(value: str | None, default: float = 0) -> float:
     return float(match.group(0)) if match else default
 
 
-def check_static(lesson: LessonContent, visuals: VisualSequences, review: ScienceReview, html: str) -> TestReport:
+def check_static(
+    lesson: LessonContent,
+    visuals: VisualSequences,
+    review: ScienceReview,
+    html: str,
+    *,
+    strict: bool = True,
+) -> TestReport:
     content: list[CheckResult] = []
     substeps = [sub for step in lesson.steps for sub in step.substeps]
-    content.append(CheckResult(name="nine substeps", passed=len(substeps) == 9, detail=str(len(substeps))))
+    if strict:
+        content.append(CheckResult(name="nine substeps", passed=len(substeps) == 9, detail=str(len(substeps))))
+    else:
+        per_step = [len(step.substeps) for step in lesson.steps]
+        bounded = 4 <= len(lesson.steps) <= 8 and all(2 <= count <= 4 for count in per_step) and len(substeps) <= 20
+        content.append(CheckResult(name="bounded substeps", passed=bounded, detail=str(len(substeps))))
     content.append(
         CheckResult(
             name="required fields",
@@ -154,24 +166,29 @@ def check_static(lesson: LessonContent, visuals: VisualSequences, review: Scienc
                     detail=", ".join(missing),
                 )
             )
-    svg_checks.append(
-        CheckResult(
-            name="nine distinct visuals",
-            passed=len(set(hashes)) == 9,
-            detail=str(len(set(hashes))),
+    distinct = len(set(hashes))
+    if strict:
+        svg_checks.append(CheckResult(name="nine distinct visuals", passed=distinct == 9, detail=str(distinct)))
+        html_checks = [
+            CheckResult(name="starts with a document", passed=html.lstrip().lower().startswith("<!doctype html")),
+            CheckResult(name="dictionary populated", passed="window.TOPIC_DICTIONARY = {" in html and lesson.title in html),
+            CheckResult(name="visual data populated", passed="window.VISUAL_SEQUENCE_DATA = {" in html and "visual-1-1" in html),
+            CheckResult(name="template runtime kept", passed='id="visual-sequence-runtime"' in html and 'id="startLearningButton"' in html),
+            CheckResult(
+                name="placeholders removed",
+                passed="Substep 1 Heading" not in html.split("window.VISUAL_SEQUENCE_DATA", 1)[0]
+                and "Equation Placeholder" not in html.split("window.VISUAL_SEQUENCE_DATA", 1)[0],
+            ),
+        ]
+    else:
+        svg_checks.append(
+            CheckResult(name="distinct visuals", passed=distinct == len(substeps) and distinct > 0, detail=str(distinct))
         )
-    )
-    html_checks = [
-        CheckResult(name="starts with a document", passed=html.lstrip().lower().startswith("<!doctype html")),
-        CheckResult(name="dictionary populated", passed="window.TOPIC_DICTIONARY = {" in html and lesson.title in html),
-        CheckResult(name="visual data populated", passed="window.VISUAL_SEQUENCE_DATA = {" in html and "visual-1-1" in html),
-        CheckResult(name="template runtime kept", passed='id="visual-sequence-runtime"' in html and 'id="startLearningButton"' in html),
-        CheckResult(
-            name="placeholders removed",
-            passed="Substep 1 Heading" not in html.split("window.VISUAL_SEQUENCE_DATA", 1)[0]
-            and "Equation Placeholder" not in html.split("window.VISUAL_SEQUENCE_DATA", 1)[0],
-        ),
-    ]
+        html_checks = [
+            CheckResult(name="starts with a document", passed=html.lstrip().lower().startswith("<!doctype html")),
+            CheckResult(name="biology lesson populated", passed="window.BIOLOGY_LESSON = {" in html and lesson.title in html),
+            CheckResult(name="biology player kept", passed='id="biology-player"' in html and 'id="chemicalIntroStart"' in html),
+        ]
     failed = [item for item in content + svg_checks + html_checks if _fails_job(item)]
     return TestReport(
         topic_id=lesson.topic_id,

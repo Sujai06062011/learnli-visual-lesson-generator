@@ -23,6 +23,7 @@ router = APIRouter(prefix="/library", dependencies=[Depends(authorize)])
 class TopicRun(BaseModel):
     topic_keys: list[str] = Field(min_length=1, max_length=20)
     rerun: bool = False
+    strict_layout: bool = True
 
 @router.get("")
 def saved(grade: str = Query(...), subject: str = Query(...), board: str = Query("cbse")) -> dict:
@@ -80,6 +81,7 @@ def generate_saved(chapter_id: str, body: TopicRun) -> dict:
             pdf,
             rerun=body.rerun,
             checkpoints=checkpoints,
+            strict_layout=body.strict_layout,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

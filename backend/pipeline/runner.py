@@ -268,6 +268,7 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
     def needed(stage: str) -> bool:
         return TOPIC_ORDER.index(stage) >= start_at
 
+    strict = _uses_strict_layout(job_id)
     lesson = content_generator.load_lesson(content_path) if content_path.exists() and not needed("content") else None
     story = storyboard_generator.load_storyboard(story_path) if story_path.exists() and not needed("storyboard") else None
     report = science_reviewer.load_review(review_path) if review_path.exists() and not needed("review") else None
@@ -275,22 +276,22 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
 
     if lesson is None:
         _topic_stage(job_id, topic, "content", "in_progress", "Asking OpenAI for the lesson")
-        lesson = content_generator.generate(topic, analysis)
+        lesson = content_generator.generate(topic, analysis, strict=strict)
         content_generator.save_lesson(lesson, content_path)
         _topic_stage(job_id, topic, "content", "completed", lesson.title)
     else:
         _topic_stage(job_id, topic, "content", "completed", "Using the saved lesson")
     _check_cancel(cancel)
     if story is None:
-        _topic_stage(job_id, topic, "storyboard", "in_progress", "Asking OpenAI for the nine scenes")
-        story = storyboard_generator.generate(topic, lesson)
+        _topic_stage(job_id, topic, "storyboard", "in_progress", "Asking OpenAI for the scenes" if not strict else "Asking OpenAI for the nine scenes")
+        story = storyboard_generator.generate(topic, lesson, strict=strict)
         storyboard_generator.save_storyboard(story, story_path)
-        _topic_stage(job_id, topic, "storyboard", "completed", "Nine scenes planned")
+        _topic_stage(job_id, topic, "storyboard", "completed", "Scenes planned" if not strict else "Nine scenes planned")
     else:
         _topic_stage(job_id, topic, "storyboard", "completed", "Using the saved storyboard")
     _check_cancel(cancel)
     if report is None:
-        lesson, story, report = _review_cycle(job_id, topic, lesson, story, content_path, story_path, review_path)
+        lesson, story, report = _review_cycle(job_id, topic, lesson, story, content_path, story_path, review_path, strict)
     else:
         _topic_stage(job_id, topic, "review", _review_stage_status(report), report.status.value)
     _check_cancel(cancel)
@@ -299,27 +300,32 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
             detail = f"{substep_id} — {heading}. Completed visuals: {done}/{total}"
             _topic_stage(job_id, topic, "svg", "in_progress", detail)
 
-        _svg_progress(0, 9, "1.1", "Starting")
+        picture_count = 9 if strict else sum(len(step.substeps) for step in lesson.steps)
+        _svg_progress(0, picture_count, "1.1", "Starting")
         visuals = svg_generator.generate(
             story,
             lesson.symbols,
             on_progress=_svg_progress,
             frame_dir=workspace / "svg" / "frames" / topic.id,
             lesson=lesson,
+            groups=None if strict else [len(step.substeps) for step in lesson.steps],
         )
         svg_generator.save_visuals(visuals, svg_path)
-        _topic_stage(job_id, topic, "svg", "completed", "Nine OpenAI visuals written")
+        _topic_stage(job_id, topic, "svg", "completed", "Nine OpenAI visuals written" if strict else "OpenAI visuals written")
     else:
         _topic_stage(job_id, topic, "svg", "completed", "Using the saved visuals")
     _check_cancel(cancel)
     if needed("html") or not html_path.exists():
         _topic_stage(job_id, topic, "html", "in_progress", "Filling the lesson template")
-        html_integrator.integrate(lesson, visuals, analysis, html_path)
+        if strict:
+            html_integrator.integrate(lesson, visuals, analysis, html_path)
+        else:
+            html_integrator.integrate_biology(lesson, visuals, analysis, html_path)
         _topic_stage(job_id, topic, "html", "completed", "lesson.html written")
     else:
         _topic_stage(job_id, topic, "html", "completed", "Using the saved lesson.html")
     html = html_path.read_text(encoding="utf-8")
-    static_report = quality_checker.check_static(lesson, visuals, report, html)
+    static_report = quality_checker.check_static(lesson, visuals, report, html, strict=strict)
     _topic_stage(
         job_id,
         topic,
@@ -363,12 +369,17 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
         )
 
 
-def _review_cycle(job_id, topic, lesson, story, content_path, story_path, review_path):
+def _uses_strict_layout(job_id: str) -> bool:
+    job = repository.get_job(job_id) or {}
+    return int(job.get("strict_layout") or 1) == 1
+
+
+def _review_cycle(job_id, topic, lesson, story, content_path, story_path, review_path, strict: bool = True):
     _topic_stage(job_id, topic, "review", "in_progress", "Asking OpenAI to review the lesson")
     report = science_reviewer.review(topic, lesson, story, attempts=1)
     attempt = 1
     while report.status == ReviewStatus.needs_revision and attempt <= settings.max_review_attempts:
-        lesson, story = science_reviewer.repair(topic, lesson, story, report)
+        lesson, story = science_reviewer.repair(topic, lesson, story, report, strict=strict)
         attempt += 1
         report = science_reviewer.review(topic, lesson, story, attempts=attempt)
     if report.status == ReviewStatus.needs_revision:

@@ -1,0 +1,63 @@
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from pipeline import content_generator, html_integrator
+from schemas.models import ChapterAnalysis, LessonContent, LessonStep, LessonSubstep, VisualSequence, VisualSequences
+
+
+def _substep(step: int, sub: int) -> LessonSubstep:
+    return LessonSubstep(
+        id=f"{step}.{sub}",
+        heading=f"Idea {step}.{sub}",
+        description="The teaching text supports this idea with a concrete observation. Students can see what changes.",
+        source_pages=[4],
+    )
+
+
+def _lesson(counts: list[int]) -> LessonContent:
+    steps = []
+    for index, count in enumerate(counts, start=1):
+        steps.append(
+            LessonStep(
+                title=f"Section {index}",
+                section_description="This section follows a heading in the topic.",
+                key_point="One idea from the text.",
+                substeps=[_substep(index, sub) for sub in range(1, count + 1)],
+            )
+        )
+    return LessonContent(
+        topic_id="origin",
+        title="Origin of Life",
+        learning_objectives=["Describe how the first cells could form."],
+        steps=steps,
+        equation_heading="Relations",
+        equation_text="The extract isolates no equation for this topic.",
+        symbols=[],
+    )
+
+
+def test_flexible_shape_accepts_a_shorter_lesson():
+    assert content_generator._flexible_errors(_lesson([2, 3, 2, 4])) == []
+
+
+def test_flexible_shape_rejects_the_physics_grid_and_a_padded_lesson():
+    assert content_generator._flexible_errors(_lesson([3, 3, 3]))
+    assert content_generator._flexible_errors(_lesson([4, 4, 4, 4, 4, 4]))
+
+
+def test_biology_page_is_filled_from_the_lesson():
+    lesson = _lesson([2, 2, 2, 2])
+    pictures = []
+    for step in lesson.steps:
+        pictures.append([VisualSequence(id=sub.id, html=f"<g id='{sub.id}'></g>") for sub in step.substeps])
+    visuals = VisualSequences(topic_id=lesson.topic_id, mainSteps=pictures)
+    analysis = ChapterAnalysis(chapter_title="Evolution", chapter_number=6, grade="12", subject="Biology", topics=[])
+    html = html_integrator.integrate_biology(lesson, visuals, analysis, Path("/tmp/biology-lesson.html"))
+    assert "window.BIOLOGY_LESSON = {" in html
+    assert "Origin of Life" in html
+    assert 'id="biology-player"' in html
+    assert 'id="chemicalIntroStart"' in html
+    assert "\\u003cg id='1.1'>\\u003c/g>" in html

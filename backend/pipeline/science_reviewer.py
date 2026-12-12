@@ -29,6 +29,10 @@ _REPAIR = """Correct the lesson and storyboard using the review issues.
 
 Change only what the issues require. Keep 3 main steps and 9 substeps with the same ids. Do not add science the extracted topic does not support. Return the full corrected lesson and storyboard."""
 
+_REPAIR_FLEXIBLE = """Correct the lesson and storyboard using the review issues.
+
+Change only what the issues require. Keep the same main steps and the same substep ids. Do not add or remove a step. Do not add science the extracted topic does not support. Return the full corrected lesson and storyboard."""
+
 
 def review(
     topic: TopicOutline,
@@ -57,7 +61,14 @@ def review(
     return report
 
 
-def repair(topic: TopicOutline, lesson: LessonContent, storyboard: Storyboard, report: ScienceReview) -> tuple[LessonContent, Storyboard]:
+def repair(
+    topic: TopicOutline,
+    lesson: LessonContent,
+    storyboard: Storyboard,
+    report: ScienceReview,
+    *,
+    strict: bool = True,
+) -> tuple[LessonContent, Storyboard]:
     payload = json.dumps(
         {
             "topic": topic.model_dump(),
@@ -67,7 +78,7 @@ def repair(topic: TopicOutline, lesson: LessonContent, storyboard: Storyboard, r
         },
         ensure_ascii=True,
     )[:80000]
-    corrected = complete("scientific-repair", LessonRepair, _REPAIR, payload, topic=topic.title)
+    corrected = complete("scientific-repair", LessonRepair, _REPAIR if strict else _REPAIR_FLEXIBLE, payload, topic=topic.title)
     corrected.lesson.topic_id = topic.id
     corrected.lesson.generation_mode = "openai"
     corrected.storyboard.topic_id = topic.id

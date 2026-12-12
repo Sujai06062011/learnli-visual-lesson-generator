@@ -59,7 +59,8 @@ def _connect() -> sqlite3.Connection:
             resume_topic_index INTEGER NOT NULL DEFAULT 0,
             resume_stage TEXT,
             actor_id TEXT NOT NULL DEFAULT '',
-            actor_name TEXT NOT NULL DEFAULT ''
+            actor_name TEXT NOT NULL DEFAULT '',
+            strict_layout INTEGER NOT NULL DEFAULT 1
         );
         CREATE TABLE IF NOT EXISTS stages (
             job_id TEXT NOT NULL,
@@ -109,6 +110,8 @@ def _connect() -> sqlite3.Connection:
         conn.execute("ALTER TABLE jobs ADD COLUMN actor_id TEXT NOT NULL DEFAULT ''")
     if "actor_name" not in columns:
         conn.execute("ALTER TABLE jobs ADD COLUMN actor_name TEXT NOT NULL DEFAULT ''")
+    if "strict_layout" not in columns:
+        conn.execute("ALTER TABLE jobs ADD COLUMN strict_layout INTEGER NOT NULL DEFAULT 1")
     _connection = conn
     return conn
 
@@ -149,16 +152,17 @@ def _job_from_row(row: sqlite3.Row | None) -> dict[str, Any] | None:
 def create_job(record: dict[str, Any]) -> None:
     with _lock:
         conn = _connect()
+        record.setdefault("strict_layout", 1)
         conn.execute(
             """
             INSERT INTO jobs (
                 id, grade, subject, chapter_name, detected_chapter_name, chapter_number,
                 filename, size_bytes, page_count, status, percentage, current_stage,
-                created_at, workspace, generation_mode, warnings_json
+                created_at, workspace, generation_mode, warnings_json, strict_layout
             ) VALUES (
                 :id, :grade, :subject, :chapter_name, :detected_chapter_name, :chapter_number,
                 :filename, :size_bytes, :page_count, :status, 4, 'upload',
-                :created_at, :workspace, :generation_mode, :warnings_json
+                :created_at, :workspace, :generation_mode, :warnings_json, :strict_layout
             )
             """,
             record,

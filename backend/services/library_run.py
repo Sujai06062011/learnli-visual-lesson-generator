@@ -45,6 +45,7 @@ def open_saved_topic(
     *,
     rerun: bool,
     checkpoints: dict[str, dict[str, bytes]] | None = None,
+    strict_layout: bool = True,
 ) -> tuple[str, list[str], str]:
     topic_ids = topic_ids_for(analysis, topic_keys)
     if not topic_ids:
@@ -78,6 +79,7 @@ def open_saved_topic(
             "workspace": str(workspace),
             "generation_mode": settings.generation_mode,
             "warnings_json": "[]",
+            "strict_layout": 1 if strict_layout else 0,
         }
     )
     repository.replace_topics(job_id, [{"id": topic.id, "title": topic.title} for topic in analysis.topics])

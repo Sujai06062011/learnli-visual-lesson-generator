@@ -26,7 +26,10 @@ Return every field of the schema. Use 0 for chapter_number or printed_page when 
 
 def analyse(extracted: dict, grade: str, subject: str, output_path: Path | None = None) -> ChapterAnalysis:
     packet = _source_packet(extracted)
-    result = complete("chapter-analysis", ChapterAI, _INSTRUCTIONS, packet)
+    instructions = _INSTRUCTIONS
+    if subject == "Biology":
+        instructions = _INSTRUCTIONS.replace("Physics or Chemistry chapter", "Biology chapter")
+    result = complete("chapter-analysis", ChapterAI, instructions, packet)
     topics = _topics(result)
     omitted: list[str] = []
     if len(topics) > settings.max_topics:

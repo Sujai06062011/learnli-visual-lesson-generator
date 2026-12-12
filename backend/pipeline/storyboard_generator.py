@@ -22,12 +22,25 @@ Use only the supplied lesson and topic extract. Do not invent a voltage, a colou
 
 Fill visual.family with a short unique scene name for this substep. Python does not draw from that name."""
 
+_FLEXIBLE = """You are the scientific storyboard artist for one visual lesson.
 
-def generate(topic: TopicOutline, lesson: LessonContent, guidance: str = "") -> Storyboard:
+Write one scene for every substep, in the same order as the lesson. Do not add or drop a scene. The number of scenes is the number of substeps. Each scene must show a different moment. Do not repeat one drawing for substeps that teach different ideas.
+
+Name the objects the source actually describes. Each scene must say what the student sees at the start, what moves or changes, and what the final frame holds. The animation field must describe that movement. A fade with nothing moving is not enough.
+
+The accuracy checklist must name the wrong components that would make this picture scientifically false.
+
+Use only the supplied lesson and topic extract. Do not invent a measurement, a colour change, or a product the extract does not support.
+
+Fill visual.family with a short unique scene name for this substep. Python does not draw from that name."""
+
+
+def generate(topic: TopicOutline, lesson: LessonContent, guidance: str = "", *, strict: bool = True) -> Storyboard:
     payload = json.dumps({"topic": topic.model_dump(), "lesson": lesson.model_dump()}, ensure_ascii=True)[:80000]
     if guidance.strip():
         payload = guidance.strip() + "\n\n" + payload
-    story = complete("storyboard", Storyboard, _INSTRUCTIONS, payload, topic=topic.title)
+    instructions = _INSTRUCTIONS if strict else _FLEXIBLE
+    story = complete("storyboard", Storyboard, instructions, payload, topic=topic.title)
     story.topic_id = topic.id
     story.title = topic.title
     errors = _shape_errors(story, lesson)
@@ -35,7 +48,7 @@ def generate(topic: TopicOutline, lesson: LessonContent, guidance: str = "") -> 
         story = complete(
             "storyboard-correction",
             Storyboard,
-            _INSTRUCTIONS,
+            instructions,
             payload + "\n\nThe previous storyboard was rejected:\n- " + "\n- ".join(errors),
             topic=topic.title,
         )

@@ -46,6 +46,7 @@ def generate(
     on_progress: Callable[[int, int, str, str], None] | None = None,
     frame_dir: Path | None = None,
     lesson: LessonContent | None = None,
+    groups: list[int] | None = None,
 ) -> VisualSequences:
     substeps = {
         substep.id: substep
@@ -119,9 +120,17 @@ def generate(
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(svg, encoding="utf-8")
         ordered.append(sequence)
+    if groups:
+        main_steps: list[list[VisualSequence]] = []
+        cursor = 0
+        for count in groups:
+            main_steps.append(ordered[cursor : cursor + count])
+            cursor += count
+    else:
+        main_steps = [ordered[0:3], ordered[3:6], ordered[6:9]]
     return VisualSequences(
         topic_id=storyboard.topic_id,
-        mainSteps=[ordered[0:3], ordered[3:6], ordered[6:9]],
+        mainSteps=main_steps,
         symbolVisuals=symbol_visuals,
         requires_interactive_3d=any(slot.visual.requires_interactive_3d for slot in storyboard.slots),
         notes=notes,

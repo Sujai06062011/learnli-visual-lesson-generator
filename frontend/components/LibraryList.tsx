@@ -8,10 +8,12 @@ import type { LibraryChapter } from "@/types/job";
 export function LibraryList({
   grade,
   subject,
+  strictLayout = true,
   onStatus,
 }: {
   grade: string;
   subject: string;
+  strictLayout?: boolean;
   onStatus?: (status: { loading: boolean; chapters: LibraryChapter[] }) => void;
 }) {
   const router = useRouter();
@@ -57,7 +59,7 @@ export function LibraryList({
     setBusyKey(topicKey);
     setError("");
     try {
-      const job = await generateLibraryTopic(chapter.id, topicKey, rerun);
+      const job = await generateLibraryTopic(chapter.id, topicKey, rerun, strictLayout);
       router.push(`/jobs/${job.job_id}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The topic could not be started.");

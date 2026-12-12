@@ -22,7 +22,7 @@ from services.resume import retry_target
 router = APIRouter(prefix="/jobs", dependencies=[Depends(authorize)])
 
 _GRADES = {"11", "12"}
-_SUBJECTS = {"Physics", "Chemistry"}
+_SUBJECTS = {"Physics", "Chemistry", "Biology"}
 
 
 @router.post("")
@@ -30,9 +30,10 @@ async def create_job(
     grade: str = Form(...),
     subject: str = Form(...),
     file: UploadFile = File(...),
+    strict_layout: str = Form("1"),
 ) -> dict:
     if grade not in _GRADES or subject not in _SUBJECTS:
-        raise HTTPException(status_code=422, detail="Choose Grade 11 or 12 and Physics or Chemistry.")
+        raise HTTPException(status_code=422, detail="Choose Grade 11 or 12 and Physics, Chemistry, or Biology.")
     filename = Path(file.filename or "chapter.pdf").name
     if not filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=422, detail="Upload a PDF chapter.")
@@ -75,6 +76,7 @@ async def create_job(
             "workspace": str(workspace),
             "generation_mode": settings.generation_mode,
             "warnings_json": json.dumps([{"message": item, "severity": "low"} for item in inspected["warnings"]]),
+            "strict_layout": 0 if strict_layout.strip().lower() in {"0", "false", "off"} else 1,
         }
     )
     repository.add_event(job_id, f"Detected chapter “{inspected['chapter_title'] or 'unknown'}”.", stage_id="upload")

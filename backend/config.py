@@ -139,5 +139,10 @@ class Settings:
         override = os.environ.get("TEMPLATE_PATH", "").strip()
         return Path(override) if override else TEMPLATE_PATH
 
+    @property
+    def biology_template_path(self) -> Path:
+        override = os.environ.get("BIOLOGY_TEMPLATE_PATH", "").strip()
+        return Path(override) if override else ROOT / "templates" / "biology_visual_learning.html"
+
 
 settings = Settings()

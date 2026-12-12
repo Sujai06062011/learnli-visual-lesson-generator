@@ -31,27 +31,41 @@ _QUESTION_HEADING = re.compile(
 )
 
 
-def generate(topic: TopicOutline, analysis: ChapterAnalysis, guidance: str = "") -> LessonContent:
+_FLEXIBLE = """You write one visual lesson for a CBSE Grade 11 or 12 biology class.
+
+Use only the teaching text for this topic. Keep its scientific meaning and its place in the chapter. Do not pull in the neighbouring section to fill a step.
+
+Return 4 to 8 main steps. Each main step has 2, 3, or 4 substeps. The lesson has at most 20 substeps. Name each main step from a heading already in the topic. If the text supports fewer sections, return fewer. Do not invent a section to reach a quota.
+
+Number substep ids in order: 1.1, 1.2, then 2.1, and so on. Each substep is one idea the teaching text supports, with at least two student-facing sentences. Also fill the teacher explanation, the observation, the principle, and the source pages.
+
+A heading must not be a question number or an exercise question. The first substep introduces the idea.
+
+If the extract isolates no equation, say that in equation_text. Do not invent one. Define only symbols that appear in that equation text."""
+
+
+def generate(topic: TopicOutline, analysis: ChapterAnalysis, guidance: str = "", *, strict: bool = True) -> LessonContent:
     payload = _payload(topic, analysis)
     if guidance.strip():
         payload = guidance.strip() + "\n\n" + payload
-    lesson = complete("lesson-content", LessonContent, _INSTRUCTIONS, payload, topic=topic.title)
+    instructions = _INSTRUCTIONS if strict else _FLEXIBLE
+    lesson = complete("lesson-content", LessonContent, instructions, payload, topic=topic.title)
     lesson.topic_id = topic.id
     lesson.title = topic.title
     lesson.generation_mode = "openai"
-    errors = _shape_errors(lesson)
+    errors = _shape_errors(lesson) if strict else _flexible_errors(lesson)
     if errors:
         lesson = complete(
             "lesson-content-correction",
             LessonContent,
-            _INSTRUCTIONS,
+            instructions,
             payload + "\n\nThe previous lesson was rejected:\n- " + "\n- ".join(errors) + "\nReturn a corrected lesson.",
             topic=topic.title,
         )
         lesson.topic_id = topic.id
         lesson.title = topic.title
         lesson.generation_mode = "openai"
-        errors = _shape_errors(lesson)
+        errors = _shape_errors(lesson) if strict else _flexible_errors(lesson)
     if errors:
         raise RuntimeError(f"OpenAI lesson content for {topic.title} is still invalid: {'; '.join(errors)}")
     return lesson
@@ -100,6 +114,38 @@ def _shape_errors(lesson: LessonContent) -> list[str]:
             errors.append(f"main step '{step.title}' is an exercise question")
     if found != expected:
         errors.append(f"substep ids must be {expected}")
+    if not lesson.equation_text.strip():
+        errors.append("equation_text is empty")
+    return errors
+
+
+def _flexible_errors(lesson: LessonContent) -> list[str]:
+    errors: list[str] = []
+    if not 4 <= len(lesson.steps) <= 8:
+        errors.append(f"expected 4 to 8 main steps, received {len(lesson.steps)}")
+    expected: list[str] = []
+    total = 0
+    for index, step in enumerate(lesson.steps, start=1):
+        count = len(step.substeps)
+        total += count
+        if count < 2 or count > 4:
+            errors.append(f"{step.title} has {count} substeps")
+        if _QUESTION_HEADING.match(step.title.strip()):
+            errors.append(f"main step '{step.title}' is an exercise question")
+        for sub_index, substep in enumerate(step.substeps, start=1):
+            ident = f"{index}.{sub_index}"
+            expected.append(ident)
+            heading = substep.heading.strip()
+            if substep.id != ident:
+                errors.append(f"{substep.id} should be {ident}")
+            if len(heading) < 3:
+                errors.append(f"{ident} has no heading")
+            if _QUESTION_HEADING.match(heading) or _QUESTION_HEADING.match(substep.description.strip()):
+                errors.append(f"{ident} uses an exercise question as teaching content")
+            if len(substep.description.strip()) < 40:
+                errors.append(f"{ident} explanation is too short")
+    if total > 20:
+        errors.append(f"expected at most 20 substeps, received {total}")
     if not lesson.equation_text.strip():
         errors.append("equation_text is empty")
     return errors

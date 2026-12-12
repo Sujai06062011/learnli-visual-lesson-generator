@@ -24,11 +24,11 @@ export function libraryFileUrl(path: string) {
   return `/api/library/file?path=${encodeURIComponent(path)}`;
 }
 
-export function generateLibraryTopic(chapterId: string, topicKey: string, rerun: boolean) {
+export function generateLibraryTopic(chapterId: string, topicKey: string, rerun: boolean, strictLayout = true) {
   return fetch(`/api/library/chapters/${chapterId}/generate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ topic_keys: [topicKey], rerun }),
+    body: JSON.stringify({ topic_keys: [topicKey], rerun, strict_layout: strictLayout }),
   }).then((response) => parse<Job>(response));
 }
 

@@ -55,6 +55,55 @@ def integrate(
     return html
 
 
+def integrate_biology(
+    lesson: LessonContent,
+    visuals: VisualSequences,
+    analysis: ChapterAnalysis,
+    destination: Path,
+    template_path: Path | None = None,
+) -> str:
+    template = (template_path or settings.biology_template_path).read_text(encoding="utf-8")
+    pictures = [sequence.html for group in visuals.mainSteps for sequence in group]
+    sections = []
+    cursor = 0
+    for step in lesson.steps:
+        steps = []
+        for substep in step.substeps:
+            svg = pictures[cursor] if cursor < len(pictures) else ""
+            cursor += 1
+            sentences = [part.strip() for part in substep.description.replace("\n", " ").split(". ") if part.strip()]
+            steps.append({"heading": substep.heading, "points": sentences or [substep.description], "svg": svg})
+        sections.append({"title": step.title, "steps": steps})
+    number = f"{analysis.chapter_number} " if analysis.chapter_number else ""
+    payload = {
+        "intro": {
+            "title": lesson.title,
+            "description": lesson.steps[0].section_description if lesson.steps else lesson.title,
+            "curriculum": [
+                f"Aligned with Grade {analysis.grade} {analysis.subject}.",
+                f"Chapter {number}{analysis.chapter_title}".strip(),
+                "The sections follow the teaching text of this topic.",
+            ],
+            "objectives": lesson.learning_objectives[:8] or [lesson.title],
+            "instructions": [
+                {"title": f"Step {index} – {section['title']}", "description": "Read the explanation and watch the picture for this section."}
+                for index, section in enumerate(sections, start=1)
+            ],
+        },
+        "header": {
+            "title": lesson.title,
+            "meta": f"Grade {analysis.grade} {analysis.subject} · {analysis.chapter_title}",
+        },
+        "sections": sections,
+    }
+    html = _replace_assignment(template, "BIOLOGY_LESSON", js_literal(payload))
+    if "window.BIOLOGY_LESSON = {" not in html:
+        raise RuntimeError("The biology template lost its lesson data.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(html, encoding="utf-8")
+    return html
+
+
 def _topic_dictionary(lesson: LessonContent, analysis: ChapterAnalysis) -> dict:
     pages = lesson.printed_pages or lesson.source_pages
     page_text = f"pp. {pages[0]}–{pages[-1]}" if len(pages) > 1 else (f"p. {pages[0]}" if pages else "the chapter")

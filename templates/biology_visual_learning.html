@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Visual learning</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f0f4ff; color: #102b49; font-family: Arial, sans-serif; }
+    #chemicalIntroduction { min-height: 100dvh; padding: 22px 34px; }
+    #chemicalIntroduction h1 { text-align: center; color: #0649c6; font-size: 40px; line-height: 1.2; margin: 0 0 14px; }
+    .intro-description { max-width: 1200px; margin: 0 auto 24px; text-align: center; font-size: 19px; line-height: 1.5; }
+    .intro-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px; }
+    .intro-card { background: #fff; border: 1px solid #b5caff; border-radius: 18px; padding: 22px 26px; }
+    #chemicalIntroduction h2 { color: #0649c6; font-size: 26px; margin: 0 0 14px; }
+    #chemicalIntroduction h2 + h2, .intro-card h2:not(:first-child) { margin-top: 22px; }
+    .intro-checks, .intro-instructions { list-style: none; padding: 0; margin: 0; }
+    .intro-checks li { position: relative; padding-left: 24px; margin: 0 0 10px; font-size: 19px; line-height: 1.45; }
+    .intro-checks li::before { content: "✓"; position: absolute; left: 0; color: #2161db; }
+    .intro-instructions li { position: relative; padding-left: 43px; margin: 0 0 20px; font-size: 19px; line-height: 1.45; }
+    .intro-instructions li::before { content: counter(step); counter-increment: step; position: absolute; left: 0; top: 0; width: 29px; height: 29px; border-radius: 50%; background: #2161db; color: #fff; display: grid; place-items: center; font-weight: bold; font-size: 14px; }
+    .intro-instructions { counter-reset: step; }
+    .intro-instructions strong { display: block; color: #0649c6; font-size: 16px; margin-bottom: 5px; }
+    .intro-start-row { text-align: center; margin-top: 20px; }
+    #chemicalIntroStart { min-width: 156px; padding: 13px 28px; background: #0649c6; color: #fff; border: 1px solid #0649c6; border-radius: 12px; font-size: 18px; font-weight: bold; cursor: pointer; }
+    #app[hidden], #chemicalIntroduction[hidden] { display: none !important; }
+    #app { min-height: 100dvh; display: flex; flex-direction: column; }
+    header.lesson-bar { padding: 18px 28px 8px; }
+    header.lesson-bar h1 { margin: 0; color: #0b3f91; font-size: 32px; }
+    header.lesson-bar p { margin: 6px 0 0; color: #607086; }
+    .body { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; padding: 12px 20px 24px; align-items: start; }
+    aside { background: #fff; border: 1px solid #d5e2ff; border-radius: 16px; padding: 16px; max-height: calc(100dvh - 120px); overflow: auto; }
+    aside h2 { margin: 0 0 12px; font-size: 13px; letter-spacing: .14em; color: #607086; }
+    #nav { display: flex; flex-direction: column; gap: 8px; }
+    #nav button { display: flex; gap: 10px; align-items: flex-start; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 12px; padding: 8px; cursor: pointer; color: #102b49; font-size: 15px; }
+    #nav button[aria-current="step"] { background: #e7f0ff; border-color: #9ebff8; color: #0b3f91; }
+    #nav b { width: 22px; flex: none; }
+    .cards { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr); gap: 16px; }
+    .card { background: #fff; border: 1px solid #d5e2ff; border-radius: 18px; padding: 18px; }
+    .eyebrow { color: #2161db; font-weight: 700; margin-bottom: 8px; }
+    #chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    #chips button { border: 1px solid #c5d4f5; background: #f7faff; border-radius: 999px; padding: 6px 10px; cursor: pointer; color: #3455b4; }
+    #chips button[aria-current="true"] { background: #2161db; color: #fff; border-color: #2161db; }
+    #points { margin: 0; padding-left: 18px; }
+    #points li { margin: 0 0 8px; line-height: 1.45; }
+    .scene { position: relative; min-height: 360px; background: #071426; border-radius: 14px; overflow: hidden; }
+    #lab { width: 100%; height: 420px; display: block; background: #fff; }
+    #lab.paused * { animation-play-state: paused !important; }
+    .visual-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .visual-actions button, footer button { border: 1px solid #c5d4f5; background: #fff; border-radius: 10px; padding: 8px 12px; cursor: pointer; color: #3455b4; }
+    footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    @media (max-width: 900px) {
+      .body, .cards, .intro-columns { grid-template-columns: 1fr; }
+      #chemicalIntroduction { padding: 22px 16px; }
+      #chemicalIntroduction h1 { font-size: 30px; }
+    }
+  </style>
+</head>
+<body>
+  <section id="chemicalIntroduction" aria-labelledby="chemicalIntroTitle">
+    <h1 id="chemicalIntroTitle"></h1>
+    <p class="intro-description" id="introDescription"></p>
+    <div class="intro-columns">
+      <div class="intro-card">
+        <h2>Curriculum Alignment</h2>
+        <ul class="intro-checks" id="curriculum"></ul>
+        <h2>Learning Objectives</h2>
+        <p>By completing this visual learning experience, students will be able to:</p>
+        <ul class="intro-checks" id="objectives"></ul>
+      </div>
+      <div class="intro-card">
+        <h2>How to Use</h2>
+        <ol class="intro-instructions" id="instructions"></ol>
+      </div>
+    </div>
+    <div class="intro-start-row"><button type="button" id="chemicalIntroStart">Start</button></div>
+  </section>
+  <div id="app" hidden>
+    <header class="lesson-bar">
+      <h1 id="lessonTitle"></h1>
+      <p id="lessonMeta"></p>
+    </header>
+    <div class="body">
+      <aside>
+        <h2>LEARNING PATH</h2>
+        <nav aria-label="Lesson steps" id="nav"></nav>
+      </aside>
+      <main>
+        <article class="card explain">
+          <div class="eyebrow" id="eyebrow"></div>
+          <h2 id="heading"></h2>
+          <div id="chips"></div>
+          <ul id="points"></ul>
+        </article>
+        <section class="card visual" aria-label="Interactive visual">
+          <div class="scene" id="scene"><svg class="lab-frame" id="lab" viewBox="0 0 680 420" role="img" aria-label="Lesson visual"></svg></div>
+          <div class="visual-actions">
+            <button type="button" id="pause">Pause animation</button>
+            <button type="button" id="replay">Replay animation</button>
+          </div>
+          <footer>
+            <button type="button" id="prev" aria-label="Previous section">←</button>
+            <button type="button" id="next" aria-label="Next section">→</button>
+          </footer>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script id="biology-player">
+    window.BIOLOGY_LESSON = {};
+    const lesson = window.BIOLOGY_LESSON;
+    const $ = (id) => document.getElementById(id);
+    const intro = lesson.intro || {};
+    $("chemicalIntroTitle").textContent = intro.title || "";
+    $("introDescription").textContent = intro.description || "";
+    $("lessonTitle").textContent = (lesson.header && lesson.header.title) || intro.title || "";
+    $("lessonMeta").textContent = (lesson.header && lesson.header.meta) || "";
+    for (const line of intro.curriculum || []) {
+      const item = document.createElement("li");
+      item.textContent = line;
+      $("curriculum").append(item);
+    }
+    for (const line of intro.objectives || []) {
+      const item = document.createElement("li");
+      item.textContent = line;
+      $("objectives").append(item);
+    }
+    for (const step of intro.instructions || []) {
+      const item = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = step.title || "";
+      item.append(title, document.createTextNode(step.description || ""));
+      $("instructions").append(item);
+    }
+    const sections = lesson.sections || [];
+    let sectionIndex = 0;
+    let stepIndex = 0;
+    function show() {
+      const section = sections[sectionIndex];
+      if (!section) return;
+      const step = section.steps[stepIndex] || section.steps[0];
+      $("eyebrow").textContent = `${sectionIndex + 1}. ${section.title}`;
+      $("heading").textContent = step.heading || section.title;
+      $("points").replaceChildren(...(step.points || []).map((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      }));
+      const lab = $("lab");
+      lab.classList.remove("paused");
+      lab.innerHTML = step.svg || "";
+      $("chips").replaceChildren(...section.steps.map((item, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `${index + 1} · ${item.heading}`;
+        if (index === stepIndex) button.setAttribute("aria-current", "true");
+        button.onclick = () => { stepIndex = index; show(); };
+        return button;
+      }));
+      [...$("nav").children].forEach((button, index) => {
+        if (index === sectionIndex) button.setAttribute("aria-current", "step");
+        else button.removeAttribute("aria-current");
+      });
+      $("prev").disabled = sectionIndex === 0;
+      $("next").disabled = sectionIndex === sections.length - 1;
+    }
+    sections.forEach((section, index) => {
+      const button = document.createElement("button");
+      const number = document.createElement("b");
+      const label = document.createElement("span");
+      number.textContent = String(index + 1);
+      label.textContent = section.title;
+      button.append(number, label);
+      button.onclick = () => { sectionIndex = index; stepIndex = 0; show(); };
+      $("nav").append(button);
+    });
+    $("prev").onclick = () => { if (sectionIndex > 0) { sectionIndex -= 1; stepIndex = 0; show(); } };
+    $("next").onclick = () => { if (sectionIndex < sections.length - 1) { sectionIndex += 1; stepIndex = 0; show(); } };
+    $("pause").onclick = () => $("lab").classList.toggle("paused");
+    $("replay").onclick = () => show();
+    $("chemicalIntroStart").addEventListener("click", () => {
+      $("chemicalIntroduction").hidden = true;
+      $("app").hidden = false;
+      show();
+    });
+  </script>
+</body>
+</html>
