@@ -39,6 +39,17 @@ def _lesson(counts: list[int]) -> LessonContent:
     )
 
 
+def test_an_unchecked_switch_stays_off(monkeypatch):
+    from pipeline import runner
+
+    monkeypatch.setattr(runner.repository, "get_job", lambda _job_id: {"strict_layout": 0})
+    assert runner._uses_strict_layout("job") is False
+    monkeypatch.setattr(runner.repository, "get_job", lambda _job_id: {"strict_layout": 1})
+    assert runner._uses_strict_layout("job") is True
+    monkeypatch.setattr(runner.repository, "get_job", lambda _job_id: {})
+    assert runner._uses_strict_layout("job") is True
+
+
 def test_flexible_shape_accepts_a_shorter_lesson():
     assert content_generator._flexible_errors(_lesson([2, 3, 2, 4])) == []
 

@@ -371,7 +371,11 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
 
 def _uses_strict_layout(job_id: str) -> bool:
     job = repository.get_job(job_id) or {}
-    return int(job.get("strict_layout") or 1) == 1
+    value = job.get("strict_layout")
+    # 0 is a real choice. Treating it as missing turns the switch back on.
+    if value is None or value == "":
+        return True
+    return int(value) == 1
 
 
 def _review_cycle(job_id, topic, lesson, story, content_path, story_path, review_path, strict: bool = True):
