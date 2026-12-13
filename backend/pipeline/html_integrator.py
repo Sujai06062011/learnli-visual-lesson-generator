@@ -63,16 +63,23 @@ def integrate_biology(
     template_path: Path | None = None,
 ) -> str:
     template = (template_path or settings.biology_template_path).read_text(encoding="utf-8")
-    pictures = [sequence.html for group in visuals.mainSteps for sequence in group]
+    pictures = [sequence for group in visuals.mainSteps for sequence in group]
     sections = []
     cursor = 0
     for step in lesson.steps:
         steps = []
         for substep in step.substeps:
-            svg = pictures[cursor] if cursor < len(pictures) else ""
+            picture = pictures[cursor] if cursor < len(pictures) else None
             cursor += 1
             sentences = [part.strip() for part in substep.description.replace("\n", " ").split(". ") if part.strip()]
-            steps.append({"heading": substep.heading, "points": sentences or [substep.description], "svg": svg})
+            steps.append(
+                {
+                    "heading": substep.heading,
+                    "points": sentences or [substep.description],
+                    "svg": picture.html if picture else "",
+                    "animations": [item.model_dump() for item in picture.animations] if picture else [],
+                }
+            )
         sections.append({"title": step.title, "steps": steps})
     number = f"{analysis.chapter_number} " if analysis.chapter_number else ""
     payload = {
