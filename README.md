@@ -1,6 +1,6 @@
 # LearnLI Visual Generator
 
-Internal tool that turns a CBSE Grade 11 or 12 Physics, Chemistry, or Biology chapter PDF into a visual-learning package. Physics and Chemistry stay on three main steps with three substeps each. Turn off “Three sections, three steps each” for a biology lesson: four to eight sections, two to four steps in each, and at most twenty pictures, filled into the biology player.
+Internal tool that turns a CBSE Grade 6 to 12 Physics, Chemistry, Biology, Science, or Maths chapter PDF into a visual-learning package. Physics and Chemistry stay on three main steps with three substeps each. Turn off “Three sections, three steps each” for a biology lesson: four to eight sections, two to four steps in each, and at most twenty pictures, filled into the biology player.
 
 The chapter title and the topic list come from the PDF. Nothing in the generator is hard-coded to Electrochemistry.
 

@@ -23,8 +23,8 @@ from services.resume import retry_target
 
 router = APIRouter(prefix="/jobs", dependencies=[Depends(authorize)])
 
-_GRADES = {"11", "12"}
-_SUBJECTS = {"Physics", "Chemistry", "Biology"}
+_GRADES = {"6", "7", "8", "9", "10", "11", "12"}
+_SUBJECTS = {"Physics", "Chemistry", "Biology", "Science", "Maths"}
 
 
 class PdfUploadStart(BaseModel):
@@ -92,7 +92,7 @@ async def create_job(
 
 def _check_choice(grade: str, subject: str) -> None:
     if grade not in _GRADES or subject not in _SUBJECTS:
-        raise HTTPException(status_code=422, detail="Choose Grade 11 or 12 and Physics, Chemistry, or Biology.")
+        raise HTTPException(status_code=422, detail="Choose a grade from 6 to 12 and Physics, Chemistry, Biology, Science, or Maths.")
 
 
 def _pdf_name(filename: str) -> str:

@@ -130,8 +130,8 @@ export default function HomePage() {
               Pick a grade and a subject, then Go. A chapter that was already read lists its topics. The PDF is read only the first time a chapter is added.
             </p>
             <div className="mt-6 grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
-              <SelectField label="Grade" value={grade} placeholder="Select grade" options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={setGrade} />
-              <SelectField label="Subject" value={subject} placeholder="Select subject" options={["Physics", "Chemistry", "Biology"]} render={(value) => value} onChange={setSubject} />
+              <SelectField label="Grade" value={grade} placeholder="Select grade" options={["6", "7", "8", "9", "10", "11", "12"]} render={(value) => `Grade ${value}`} onChange={setGrade} />
+              <SelectField label="Subject" value={subject} placeholder="Select subject" options={["Physics", "Chemistry", "Biology", "Science", "Maths"]} render={(value) => value} onChange={setSubject} />
               <button
                 type="button"
                 disabled={!grade || !subject}
