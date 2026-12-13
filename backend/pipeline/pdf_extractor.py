@@ -541,6 +541,10 @@ def _save_images(document, page, page_number: int, image_dir: Path, warnings: li
 
 
 def _tables(page: pymupdf.Page, page_number: int, warnings: list[dict]) -> list[dict]:
+    # A biology figure can be tens of thousands of drawn paths. Searching that for a table
+    # holds the API for nearly a minute and the status check then times out.
+    if _content_weight(page) > 180_000:
+        return []
     finder = getattr(page, "find_tables", None)
     if finder is None:
         return []
@@ -560,6 +564,16 @@ def _tables(page: pymupdf.Page, page_number: int, warnings: list[dict]) -> list[
             continue
         tables.append({"rows": cleaned[:40]})
     return tables
+
+
+def _content_weight(page: pymupdf.Page) -> int:
+    document = page.parent
+    total = 0
+    for xref in page.get_contents():
+        total += len(document.xref_stream_raw(xref) or b"")
+        if total > 180_000:
+            return total
+    return total
 
 
 def _ocr_page(page: pymupdf.Page, page_number: int, image_dir: Path) -> str:

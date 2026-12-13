@@ -28,11 +28,19 @@ export default function JobPage() {
         const next = await getJob(id);
         if (stopped) return;
         setJob(next);
+        setError("");
         if (["running", "queued", "draft"].includes(next.status)) {
           timer = window.setTimeout(tick, 1500);
         }
       } catch (reason) {
-        if (!stopped) setError(reason instanceof Error ? reason.message : "The job could not be loaded.");
+        if (stopped) return;
+        const message = reason instanceof Error ? reason.message : "The job could not be loaded.";
+        if (/\(50[234]\)/.test(message)) {
+          setError("The status check timed out. The chapter is still being read.");
+          timer = window.setTimeout(tick, 3000);
+          return;
+        }
+        setError(message);
       }
     }
     void tick();

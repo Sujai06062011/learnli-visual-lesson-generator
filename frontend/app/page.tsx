@@ -10,15 +10,16 @@ import type { Health, Job, LibraryChapter } from "@/types/job";
 
 export default function HomePage() {
   const router = useRouter();
-  const [grade, setGrade] = useState("12");
-  const [subject, setSubject] = useState("Chemistry");
+  const [grade, setGrade] = useState("");
+  const [subject, setSubject] = useState("");
+  const [lookup, setLookup] = useState<{ grade: string; subject: string } | null>(null);
   const [strictLayout, setStrictLayout] = useState(true);
   const [file, setFile] = useState<File | null>(null);
   const [draft, setDraft] = useState<Job | null>(null);
   const [chapter, setChapter] = useState("");
   const [health, setHealth] = useState<Health | null>(null);
   const [saved, setSaved] = useState<LibraryChapter[]>([]);
-  const [libraryLoading, setLibraryLoading] = useState(true);
+  const [libraryLoading, setLibraryLoading] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +28,19 @@ export default function HomePage() {
     getHealth().then(setHealth).catch(() => setHealth(null));
   }, []);
 
-  async function inspect(next: File | null, nextGrade = grade, nextSubject = subject, nextStrict = strictLayout) {
+  function loadChapters() {
+    if (!grade || !subject) return;
+    setLibraryLoading(true);
+    setSaved([]);
+    setFile(null);
+    setDraft(null);
+    setChapter("");
+    setError("");
+    setAddOpen(false);
+    setLookup({ grade, subject });
+  }
+
+  async function inspect(next: File | null, nextGrade = lookup?.grade || grade, nextSubject = lookup?.subject || subject, nextStrict = strictLayout) {
     setFile(next);
     setDraft(null);
     setChapter("");
@@ -114,11 +127,19 @@ export default function HomePage() {
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">Visual lessons</p>
             <h1 className="mt-2 text-2xl font-semibold">Choose a grade, then a chapter</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-[#607086]">
-              A chapter that was already read lists its topics here. Generate a topic that has not been built, or download and re-run one that has. The PDF is read only the first time a chapter is added.
+              Pick a grade and a subject, then Go. A chapter that was already read lists its topics. The PDF is read only the first time a chapter is added.
             </p>
-            <div className="mt-6 grid gap-5 sm:grid-cols-2">
-              <SelectField label="Grade" value={grade} options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={(value) => { setLibraryLoading(true); setSaved([]); setGrade(value); if (file) void inspect(file, value, subject); }} />
-              <SelectField label="Subject" value={subject} options={["Physics", "Chemistry", "Biology"]} render={(value) => value} onChange={(value) => { setLibraryLoading(true); setSaved([]); setSubject(value); if (file) void inspect(file, grade, value); }} />
+            <div className="mt-6 grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+              <SelectField label="Grade" value={grade} placeholder="Select grade" options={["11", "12"]} render={(value) => `Grade ${value}`} onChange={setGrade} />
+              <SelectField label="Subject" value={subject} placeholder="Select subject" options={["Physics", "Chemistry", "Biology"]} render={(value) => value} onChange={setSubject} />
+              <button
+                type="button"
+                disabled={!grade || !subject}
+                onClick={loadChapters}
+                className="rounded-xl bg-[#123044] px-5 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Go
+              </button>
             </div>
             <label className="mt-5 flex items-start gap-3 text-sm">
               <input
@@ -128,7 +149,7 @@ export default function HomePage() {
                 onChange={(event) => {
                   const next = event.target.checked;
                   setStrictLayout(next);
-                  if (file) void inspect(file, grade, subject, next);
+                  if (file && lookup) void inspect(file, lookup.grade, lookup.subject, next);
                 }}
               />
               <span>
@@ -137,23 +158,25 @@ export default function HomePage() {
               </span>
             </label>
           </section>
-          <LibraryList
-            grade={grade}
-            subject={subject}
-            strictLayout={strictLayout}
-            onStatus={(status) => {
-              setLibraryLoading(status.loading);
-              if (!status.loading) setSaved(status.chapters);
-            }}
-          />
-          {libraryLoading ? (
+          {lookup ? (
+            <LibraryList
+              grade={lookup.grade}
+              subject={lookup.subject}
+              strictLayout={strictLayout}
+              onStatus={(status) => {
+                setLibraryLoading(status.loading);
+                if (!status.loading) setSaved(status.chapters);
+              }}
+            />
+          ) : null}
+          {lookup && libraryLoading ? (
             <section className="flex min-h-72 items-center justify-center rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm" aria-live="polite" aria-busy="true">
               <div className="flex items-center gap-3 text-sm text-[#607086]">
                 <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#d0d5dd] border-t-[#123044]" />
                 Loading chapters…
               </div>
             </section>
-          ) : saved.length > 0 ? (
+          ) : lookup && saved.length > 0 ? (
             <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
               <button
                 type="button"
@@ -169,16 +192,16 @@ export default function HomePage() {
               </button>
               {addOpen ? <UploadForm /> : null}
             </section>
-          ) : (
+          ) : lookup ? (
             <section className="rounded-2xl border border-[#e4e8ee] bg-white p-6 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#607086]">No saved chapters</p>
               <h2 className="mt-2 text-lg font-semibold">Upload the chapter PDF</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-[#607086]">
-                Grade {grade} {subject} has no saved chapter yet. The PDF is read once, then the topics stay here.
+                Grade {lookup?.grade} {lookup?.subject} has no saved chapter yet. The PDF is read once, then the topics stay here.
               </p>
               <UploadForm />
             </section>
-          )}
+          ) : null}
         </div>
         <aside className="space-y-4">
           <div className="rounded-2xl border border-[#e4e8ee] bg-white p-5 shadow-sm">
@@ -217,12 +240,14 @@ function sameChapter(saved: LibraryChapter, title: string, number: number | null
 function SelectField({
   label,
   value,
+  placeholder,
   options,
   render,
   onChange,
 }: {
   label: string;
   value: string;
+  placeholder: string;
   options: string[];
   render: (value: string) => string;
   onChange: (value: string) => void;
@@ -235,6 +260,7 @@ function SelectField({
         onChange={(event) => onChange(event.target.value)}
         className="mt-2 w-full rounded-xl border border-[#d0d5dd] bg-white px-3 py-2 text-sm outline-none focus:border-[#1d4e89]"
       >
+        <option value="">{placeholder}</option>
         {options.map((option) => (
           <option key={option} value={option}>
             {render(option)}
