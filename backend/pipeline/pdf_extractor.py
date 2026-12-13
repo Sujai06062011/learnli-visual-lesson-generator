@@ -216,22 +216,45 @@ def inspect_pdf(path: Path) -> dict:
 
 
 def _chapter_identity(document: pymupdf.Document) -> tuple[str, int | None]:
-    candidates: list[tuple[float, str]] = []
+    """Read the large title. Biology puts it after a short introduction, so the first four pages are checked."""
+    candidates: list[dict] = []
     number: int | None = None
-    for index in range(min(2, document.page_count)):
+    for index in range(min(4, document.page_count)):
         for line in _lines(_spans(document[index])):
-            text = line["text"]
+            text = line["text"].strip()
             if line["size"] >= 40 and re.fullmatch(r"\d{1,2}", text):
                 number = int(text)
+            label = re.fullmatch(r"(?:unit|chapter)\s+(\d{1,2})", text, re.I)
+            if label and line["size"] >= 16:
+                number = int(label.group(1))
+                continue
             if line["size"] >= 18 and re.search(r"[A-Za-z]{4,}", text) and not is_boilerplate_heading(text):
-                candidates.append((line["size"], text))
-            unit = re.search(r"\b(?:unit|chapter)\s+(\d{1,2})\b", text, re.I)
-            if unit and number is None:
-                number = int(unit.group(1))
+                candidates.append({**line, "page": index, "text": text})
     if not candidates:
         return "", number
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    return squash(candidates[0][1]), number
+    top = max(item["size"] for item in candidates)
+    lead = [item for item in candidates if item["size"] >= top - 1]
+    page = lead[0]["page"]
+    run = sorted((item for item in lead if item["page"] == page), key=lambda item: item["y"])
+    parts: list[str] = []
+    previous_y = None
+    for item in run:
+        if previous_y is not None and item["y"] - previous_y > 48:
+            break
+        parts.append(item["text"])
+        previous_y = item["y"]
+    return _plain_title(squash(" ".join(parts))), number
+
+
+def _plain_title(text: str) -> str:
+    if not text or not text.isupper():
+        return text
+    small = {"a", "an", "and", "for", "in", "of", "on", "the", "to"}
+    words = []
+    for index, word in enumerate(text.split()):
+        lower = word.lower()
+        words.append(lower if index and lower in small else lower.capitalize())
+    return " ".join(words)
 
 
 def _reject_invalid(path: Path) -> None:

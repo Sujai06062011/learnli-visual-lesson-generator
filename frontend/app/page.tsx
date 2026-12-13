@@ -82,7 +82,10 @@ export default function HomePage() {
               onChange={(event) => setChapter(event.target.value)}
               className="mt-2 w-full rounded-xl border border-[#d0d5dd] px-3 py-2 text-sm outline-none focus:border-[#1d4e89]"
             />
-            <span className="mt-1 block text-xs text-[#607086]">{draft.page_count} pages.</span>
+            <span className="mt-1 block text-xs text-[#607086]">
+              {draft.page_count} pages.
+              {chapter.trim() ? "" : " The chapter name was not on the opening pages. Type it here."}
+            </span>
           </label>
         ) : null}
         {alreadySaved?.analysis_path ? (
