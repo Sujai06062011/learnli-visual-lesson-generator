@@ -39,12 +39,7 @@ export default function HomePage() {
     }
     setBusy(true);
     try {
-      const form = new FormData();
-      form.set("grade", nextGrade);
-      form.set("subject", nextSubject);
-      form.set("strict_layout", nextStrict ? "1" : "0");
-      form.set("file", next);
-      const job = await createJob(form);
+      const job = await createJob(next, { grade: nextGrade, subject: nextSubject, strictLayout: nextStrict });
       setDraft(job);
       setChapter(job.detected_chapter_name || job.chapter_name || "");
     } catch (reason) {
@@ -78,7 +73,7 @@ export default function HomePage() {
         <div className="mt-5">
           <FileUploader file={file} onFile={(next) => void inspect(next)} error={error} />
         </div>
-        {busy && !draft ? <p className="mt-4 text-sm text-[#1d4e89]">Reading the chapter title…</p> : null}
+        {busy && !draft ? <p className="mt-4 text-sm text-[#1d4e89]">Uploading the chapter…</p> : null}
         {draft ? (
           <label className="mt-5 block">
             <span className="text-sm font-medium">Detected chapter</span>

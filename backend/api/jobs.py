@@ -6,8 +6,9 @@ import json
 import secrets
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
 
 from api.deps import authorize, require_job_id, require_topic_id
 from config import settings
@@ -16,6 +17,7 @@ from pipeline import chapter_analyser, pdf_extractor
 from pipeline.pdf_extractor import PdfRejected
 from schemas.models import ChapterPatch, TopicSelection
 from services.job_manager import JobBusy, manager
+from services.pdf_upload import UploadRejected, add_chunk, finish_upload, open_upload
 from services.progress_manager import refresh, snapshot
 from services.resume import retry_target
 
@@ -25,6 +27,56 @@ _GRADES = {"11", "12"}
 _SUBJECTS = {"Physics", "Chemistry", "Biology"}
 
 
+class PdfUploadStart(BaseModel):
+    filename: str
+    size: int
+    grade: str
+    subject: str
+    strict_layout: str = "1"
+
+
+@router.post("/uploads")
+def start_pdf_upload(body: PdfUploadStart) -> dict:
+    _check_choice(body.grade, body.subject)
+    filename = _pdf_name(body.filename)
+    limit = settings.max_pdf_size_mb * 1024 * 1024
+    if body.size > limit:
+        raise HTTPException(status_code=413, detail=f"The PDF is larger than {settings.max_pdf_size_mb} MB.")
+    if body.size < 5:
+        raise HTTPException(status_code=422, detail="Upload a PDF chapter.")
+    upload_id = "up_" + secrets.token_hex(8)
+    try:
+        open_upload(upload_id, filename, body.size, body.grade, body.subject, body.strict_layout)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    return {"upload_id": upload_id}
+
+
+@router.post("/uploads/{upload_id}/chunks")
+async def receive_pdf_chunk(upload_id: str, request: Request, index: int = Query(0)) -> dict:
+    payload = await request.body()
+    try:
+        add_chunk(upload_id, index, payload)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    return {"received": index}
+
+
+@router.post("/uploads/{upload_id}/finish")
+def finish_pdf_chunk_upload(upload_id: str) -> dict:
+    try:
+        meta = finish_upload(upload_id)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.detail) from exc
+    return _store_pdf(
+        meta["filename"],
+        meta["payload"],
+        meta["grade"],
+        meta["subject"],
+        str(meta.get("strict_layout") or "1"),
+    )
+
+
 @router.post("")
 async def create_job(
     grade: str = Form(...),
@@ -32,12 +84,25 @@ async def create_job(
     file: UploadFile = File(...),
     strict_layout: str = Form("1"),
 ) -> dict:
+    _check_choice(grade, subject)
+    filename = _pdf_name(file.filename or "chapter.pdf")
+    payload = await file.read()
+    return _store_pdf(filename, payload, grade, subject, strict_layout)
+
+
+def _check_choice(grade: str, subject: str) -> None:
     if grade not in _GRADES or subject not in _SUBJECTS:
         raise HTTPException(status_code=422, detail="Choose Grade 11 or 12 and Physics, Chemistry, or Biology.")
-    filename = Path(file.filename or "chapter.pdf").name
-    if not filename.lower().endswith(".pdf"):
+
+
+def _pdf_name(filename: str) -> str:
+    name = Path(filename or "chapter.pdf").name
+    if not name.lower().endswith(".pdf"):
         raise HTTPException(status_code=422, detail="Upload a PDF chapter.")
-    payload = await file.read()
+    return name
+
+
+def _store_pdf(filename: str, payload: bytes, grade: str, subject: str, strict_layout: str) -> dict:
     limit = settings.max_pdf_size_mb * 1024 * 1024
     if len(payload) > limit:
         raise HTTPException(status_code=413, detail=f"The PDF is larger than {settings.max_pdf_size_mb} MB.")

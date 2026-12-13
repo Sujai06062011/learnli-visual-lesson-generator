@@ -32,8 +32,29 @@ export function generateLibraryTopic(chapterId: string, topicKey: string, rerun:
   }).then((response) => parse<Job>(response));
 }
 
-export function createJob(form: FormData) {
-  return fetch("/api/jobs", { method: "POST", body: form }).then((response) => parse<Job>(response));
+const PDF_CHUNK = 3 * 1024 * 1024;
+
+export async function createJob(file: File, fields: { grade: string; subject: string; strictLayout: boolean }) {
+  const opened = await fetch("/api/jobs/uploads", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      filename: file.name,
+      size: file.size,
+      grade: fields.grade,
+      subject: fields.subject,
+      strict_layout: fields.strictLayout ? "1" : "0",
+    }),
+  }).then((response) => parse<{ upload_id: string }>(response));
+  for (let offset = 0, index = 0; offset < file.size; offset += PDF_CHUNK, index += 1) {
+    const chunk = file.slice(offset, Math.min(offset + PDF_CHUNK, file.size));
+    await fetch(`/api/jobs/uploads/${opened.upload_id}/chunks?index=${index}`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: chunk,
+    }).then((response) => parse<{ received: number }>(response));
+  }
+  return fetch(`/api/jobs/uploads/${opened.upload_id}/finish`, { method: "POST" }).then((response) => parse<Job>(response));
 }
 
 export function updateChapter(jobId: string, chapterName: string) {
