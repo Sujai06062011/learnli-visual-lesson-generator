@@ -35,6 +35,22 @@ def test_a_topic_that_has_not_started_does_not_mark_the_stage_running():
     assert combined_stage_status(["in_progress", "pending"]) == "in_progress"
 
 
+def test_a_finished_lesson_shows_the_review_step_as_done():
+    from services.progress_manager import _shown_stage_status
+
+    finished = {
+        "status": "completed",
+        "stages": [{"stage_id": "review", "status": "needs_revision"}],
+    }
+    running = {
+        "status": "in_progress",
+        "stages": [{"stage_id": "review", "status": "needs_revision"}],
+    }
+    stage = {"stage_id": "review", "status": "needs_revision"}
+    assert _shown_stage_status(stage, [finished]) == "completed"
+    assert _shown_stage_status(stage, [running]) == "needs_revision"
+
+
 def test_a_missing_log_is_an_empty_summary(tmp_path: Path):
     from pipeline.usage import summarize
 

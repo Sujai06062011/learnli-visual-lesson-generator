@@ -24,13 +24,21 @@ def combined_stage_status(statuses: list[str]) -> str:
     return "pending"
 
 
+def _display_status(topic: dict, status: str) -> str:
+    """A finished lesson should not keep the review step looking unfinished."""
+    if status == "needs_revision" and topic.get("status") == "completed":
+        return "completed"
+    return status
+
+
 def _shown_stage_status(stage: dict, topics: list[dict]) -> str:
     if stage["stage_id"] not in TOPIC_STAGE_IDS:
         return stage["status"]
     per_topic = []
     for topic in topics:
         match = next((row for row in topic["stages"] if row["stage_id"] == stage["stage_id"]), None)
-        per_topic.append(match["status"] if match else "pending")
+        status = match["status"] if match else "pending"
+        per_topic.append(_display_status(topic, status))
     if not any(item != "pending" for item in per_topic):
         return stage["status"]
     return combined_stage_status(per_topic)
@@ -151,7 +159,10 @@ def snapshot(job_id: str) -> dict:
                 "detail": topic["detail"],
                 "review_status": topic["review_status"],
                 "qa_status": topic["qa_status"],
-                "stages": topic["stages"],
+                "stages": [
+                    {**row, "status": _display_status(topic, row["status"])}
+                    for row in topic["stages"]
+                ],
             }
             for topic in topics
         ],

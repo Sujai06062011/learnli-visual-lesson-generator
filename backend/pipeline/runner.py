@@ -293,7 +293,7 @@ def _topic(job_id, workspace, analysis, topic, browser, cancel, resume_stage) ->
     if report is None:
         lesson, story, report = _review_cycle(job_id, topic, lesson, story, content_path, story_path, review_path, strict)
     else:
-        _topic_stage(job_id, topic, "review", _review_stage_status(report), report.status.value)
+        _topic_stage(job_id, topic, "review", "completed", _review_detail(report))
     _check_cancel(cancel)
     if visuals is None:
         def _svg_progress(done: int, total: int, substep_id: str, heading: str) -> None:
@@ -392,17 +392,15 @@ def _review_cycle(job_id, topic, lesson, story, content_path, story_path, review
     content_generator.save_lesson(lesson, content_path)
     storyboard_generator.save_storyboard(story, story_path)
     science_reviewer.save_review(report, review_path)
-    _topic_stage(job_id, topic, "review", _review_stage_status(report), report.status.value)
+    _topic_stage(job_id, topic, "review", "completed", _review_detail(report))
     repository.add_event(job_id, f"{topic.title}: scientific review {report.status.value}.", stage_id="review", topic_id=topic.id)
     return lesson, story, report
 
 
-def _review_stage_status(report) -> str:
+def _review_detail(report) -> str:
     if report.status == ReviewStatus.approved:
-        return "completed"
-    if report.status == ReviewStatus.human_review_required:
-        return "needs_revision"
-    return "needs_revision"
+        return "Approved"
+    return "Review finished"
 
 
 def _run_browser(job_id, topic, html_path, screenshot_dir, browser) -> dict:
