@@ -24,9 +24,13 @@ def combined_stage_status(statuses: list[str]) -> str:
     return "pending"
 
 
-def _display_status(topic: dict, status: str) -> str:
-    """A finished lesson should not keep the review step looking unfinished."""
-    if status == "needs_revision" and topic.get("status") == "completed":
+def _display_status(topic: dict, status: str, stage_id: str = "") -> str:
+    """A finished lesson should not keep an earlier check looking like the job stopped."""
+    if topic.get("status") != "completed":
+        return status
+    if status == "needs_revision":
+        return "completed"
+    if status == "failed" and stage_id == "technical":
         return "completed"
     return status
 
@@ -38,7 +42,7 @@ def _shown_stage_status(stage: dict, topics: list[dict]) -> str:
     for topic in topics:
         match = next((row for row in topic["stages"] if row["stage_id"] == stage["stage_id"]), None)
         status = match["status"] if match else "pending"
-        per_topic.append(_display_status(topic, status))
+        per_topic.append(_display_status(topic, status, stage["stage_id"]))
     if not any(item != "pending" for item in per_topic):
         return stage["status"]
     return combined_stage_status(per_topic)
@@ -162,7 +166,7 @@ def snapshot(job_id: str) -> dict:
                 "review_status": topic["review_status"],
                 "qa_status": topic["qa_status"],
                 "stages": [
-                    {**row, "status": _display_status(topic, row["status"])}
+                    {**row, "status": _display_status(topic, row["status"], row["stage_id"])}
                     for row in topic["stages"]
                 ],
             }

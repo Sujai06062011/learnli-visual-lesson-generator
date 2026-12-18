@@ -25,6 +25,8 @@ from schemas.models import (
     SymbolHelp,
     TopicOutline,
     VisualPlan,
+    VisualSequence,
+    VisualSequences,
 )
 from schemas.openai_models import ChapterAI, SvgMotion, SvgPicture, SymbolSvgSet, TopicAI
 from services.openai_client import MissingApiKey, require_api_key
@@ -225,6 +227,27 @@ def test_a_rejected_svg_is_sent_back_and_not_drawn_locally(monkeypatch):
     assert stages.count("svg") == 9
     assert stages.count("svg-correction") == 9
     assert "Salt bridge" not in visuals.mainSteps[0][0].html
+
+
+def test_a_kept_picture_does_not_fail_the_finished_lesson():
+    lesson = _lesson()
+    for step in lesson.steps:
+        for substep in step.substeps:
+            substep.source_pages = []
+    pictures = [
+        [VisualSequence(id=substep.id, html="<svg></svg>") for substep in step.substeps]
+        for step in lesson.steps
+    ]
+    visuals = VisualSequences(topic_id=lesson.topic_id, mainSteps=pictures)
+    report = ScienceReview(topic_id=lesson.topic_id, status=ReviewStatus.approved)
+    html = (
+        "<!doctype html><html>"
+        + lesson.title
+        + " window.TOPIC_DICTIONARY = { window.VISUAL_SEQUENCE_DATA = { visual-1-1"
+        + ' id="visual-sequence-runtime" id="startLearningButton"'
+    )
+    checked = quality_checker.check_static(lesson, visuals, report, html)
+    assert checked.status == "passed"
 
 
 def test_a_picture_that_stays_imperfect_does_not_stop_the_topic(monkeypatch):

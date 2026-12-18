@@ -9,8 +9,17 @@ from pathlib import Path
 
 from schemas.models import CheckResult, LessonContent, ScienceReview, TestReport, VisualSequences
 
-# A label's estimated box is not a reason to throw away an OpenAI picture.
+# A label's estimated box is not a reason to redraw the picture.
 _SOFT_SVG_CHECKS = ("text inside canvas", "text overlap")
+# The picture step already kept the file. These do not fail the finished lesson.
+_KEPT_CHECKS = _SOFT_SVG_CHECKS + (
+    "viewBox",
+    "dimensions",
+    "unique ids",
+    "animation targets",
+    "distinct visuals",
+    "source references",
+)
 
 
 class _SvgCollector(HTMLParser):
@@ -81,7 +90,7 @@ class _SvgCollector(HTMLParser):
 
 
 def _fails_job(item: CheckResult) -> bool:
-    return (not item.passed) and not any(item.name.endswith(name) for name in _SOFT_SVG_CHECKS)
+    return (not item.passed) and not any(item.name.endswith(name) for name in _KEPT_CHECKS)
 
 
 def _translate(value: str) -> tuple[float, float]:

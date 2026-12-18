@@ -51,6 +51,17 @@ def test_a_finished_lesson_shows_the_review_step_as_done():
     assert _shown_stage_status(stage, [running]) == "needs_revision"
 
 
+def test_a_finished_lesson_does_not_keep_technical_validation_failed():
+    from services.progress_manager import _shown_stage_status
+
+    topic = {
+        "status": "completed",
+        "stages": [{"stage_id": "technical", "status": "failed"}],
+    }
+    stage = {"stage_id": "technical", "status": "failed"}
+    assert _shown_stage_status(stage, [topic]) == "completed"
+
+
 def test_a_missing_log_is_an_empty_summary(tmp_path: Path):
     from pipeline.usage import summarize
 
