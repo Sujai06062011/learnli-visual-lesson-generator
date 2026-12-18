@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { JobDetails } from "@/components/JobDetails";
 import { PipelineStages } from "@/components/PipelineStages";
@@ -17,6 +17,8 @@ export default function JobPage() {
   const id = params.id;
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState("");
+  const [retrying, setRetrying] = useState(false);
+  const retryingRef = useRef(false);
   const live = ["running", "queued", "draft"].includes(job?.status ?? "draft");
 
   useEffect(() => {
@@ -27,6 +29,10 @@ export default function JobPage() {
       try {
         const next = await getJob(id);
         if (stopped) return;
+        if (retryingRef.current && next.status === "failed") {
+          timer = window.setTimeout(tick, 1500);
+          return;
+        }
         setJob(next);
         setError("");
         if (["running", "queued", "draft"].includes(next.status)) {
@@ -84,10 +90,27 @@ export default function JobPage() {
                 {job.status === "failed" ? (
                   <button
                     type="button"
-                    className="mt-3 rounded-lg border border-[#e4b4ae] px-3 py-1.5 text-sm"
-                    onClick={() => retryJob(job.job_id).then(setJob).catch((reason) => setError(reason.message))}
+                    className="mt-3 rounded-lg border border-[#e4b4ae] px-3 py-1.5 text-sm disabled:opacity-60"
+                    disabled={retrying}
+                    onClick={() => {
+                      retryingRef.current = true;
+                      setRetrying(true);
+                      setError("");
+                      setJob({ ...job, status: "queued", error: null, eta_seconds: null });
+                      retryJob(job.job_id)
+                        .then((next) => {
+                          retryingRef.current = false;
+                          setJob(next);
+                        })
+                        .catch((reason) => {
+                          retryingRef.current = false;
+                          setError(reason instanceof Error ? reason.message : "Retry did not start.");
+                          return getJob(job.job_id).then(setJob).catch(() => undefined);
+                        })
+                        .finally(() => setRetrying(false));
+                    }}
                   >
-                    Retry this topic
+                    {retrying ? "Retrying…" : "Retry this topic"}
                   </button>
                 ) : null}
               </div>

@@ -93,3 +93,42 @@ def test_a_saved_picture_is_reused_and_a_failed_topic_resumes_there(monkeypatch,
     assert loaded[1] == "<svg></svg>"
     assert _cached_picture(frame_dir, "1.2") is None
     assert target == (["corrosion"], "svg")
+
+
+def test_a_failed_job_does_not_keep_a_remaining_time(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("TEMP_WORK_DIR", str(tmp_path))
+    previous = repository._connection
+    repository._connection = None
+    now = repository.utc_now()
+    repository.create_job(
+        {
+            "id": "job_abcdef0123456789",
+            "grade": "10",
+            "subject": "Science",
+            "chapter_name": "Electricity",
+            "detected_chapter_name": "Electricity",
+            "chapter_number": 11,
+            "filename": "jesc111.pdf",
+            "size_bytes": 8,
+            "page_count": 24,
+            "status": "failed",
+            "created_at": now,
+            "workspace": str(tmp_path / "job_abcdef0123456789"),
+            "generation_mode": "openai",
+            "warnings_json": "[]",
+        }
+    )
+    repository.update_job("job_abcdef0123456789", started_at=now, status="failed", error="lesson invalid", eta_seconds=180)
+    for stage_id in ("extract", "analyse", "topics"):
+        repository.set_stage("job_abcdef0123456789", stage_id, "completed", "done")
+    repository.replace_topics("job_abcdef0123456789", [{"id": "ohms-law", "title": "11.4 Ohm's Law"}])
+    repository.update_topic("job_abcdef0123456789", "ohms-law", status="failed", detail="lesson invalid")
+    try:
+        from services.progress_manager import refresh
+
+        refresh("job_abcdef0123456789")
+        saved = repository.get_job("job_abcdef0123456789")
+    finally:
+        repository._connection = previous
+    assert saved is not None
+    assert saved["eta_seconds"] is None

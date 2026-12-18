@@ -94,6 +94,8 @@ def refresh(job_id: str) -> dict:
     completed_count = sum(1 for stage in stages if stage["status"] in done_statuses)
     eta = None
     started = _parse(job.get("started_at"))
+    if job.get("status") in {"failed", "cancelled"}:
+        started = None
     if started and completed_count >= 3 and 8 <= percentage < 100:
         elapsed = (datetime.now(timezone.utc) - started).total_seconds()
         if elapsed > 1:

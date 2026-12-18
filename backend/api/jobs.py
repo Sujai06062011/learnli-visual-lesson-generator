@@ -288,6 +288,15 @@ def retry(job_id: str) -> dict:
     if job["status"] != "failed":
         raise HTTPException(status_code=409, detail="Only a failed job can be retried.")
     topic_ids, stage = retry_target(job_id)
+    workspace = Path(job["workspace"])
+    if stage in {None, "content"}:
+        for topic_id in topic_ids or []:
+            (workspace / "content" / f"{topic_id}.json").unlink(missing_ok=True)
+    for topic_id in topic_ids or []:
+        repository.update_topic(job_id, topic_id, status="in_progress", detail="Retrying")
+        if stage:
+            repository.set_topic_stage(job_id, topic_id, stage, "in_progress", "Retrying this step")
+    repository.update_job(job_id, error=None, eta_seconds=None)
     try:
         manager.start(job_id, resume_stage=stage, topic_ids=topic_ids, action="retry", topic_label=", ".join(topic_ids or []))
     except JobBusy as exc:
