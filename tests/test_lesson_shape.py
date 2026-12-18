@@ -62,6 +62,26 @@ def test_flexible_shape_accepts_a_shorter_lesson():
     assert content_generator._flexible_errors(_lesson([2, 3, 2, 4])) == []
 
 
+def test_a_teaching_sentence_is_not_treated_as_an_exercise():
+    lesson = _lesson([2, 2, 2, 2])
+    lesson.steps[1].substeps[0].heading = "How current flows through a resistor"
+    lesson.steps[1].substeps[0].description = "What the ammeter shows is the current in the whole circuit. Why the reading falls is the higher resistance."
+    lesson.steps[2].substeps[1].heading = "Define resistance from voltage and current"
+    assert content_generator._flexible_errors(lesson) == []
+    assert content_generator._remaining(lesson, strict=False) == []
+
+
+def test_a_numbered_exercise_heading_is_renamed_and_the_lesson_continues():
+    lesson = _lesson([2, 2, 2, 2])
+    lesson.steps[0].substeps[0].heading = "11.4 Calculate the current in the circuit?"
+    lesson.steps[0].title = "What is Ohm's law?"
+    assert any("exercise question" in error for error in content_generator._flexible_errors(lesson))
+    assert content_generator._remaining(lesson, strict=False) == []
+    assert lesson.steps[0].title == "Ohm's law"
+    assert "Calculate" not in lesson.steps[0].substeps[0].heading
+    assert not lesson.steps[0].substeps[0].heading.endswith("?")
+
+
 def test_flexible_shape_rejects_the_physics_grid_and_a_padded_lesson():
     assert content_generator._flexible_errors(_lesson([3, 3, 3]))
     assert content_generator._flexible_errors(_lesson([4, 4, 4, 4, 4, 4]))

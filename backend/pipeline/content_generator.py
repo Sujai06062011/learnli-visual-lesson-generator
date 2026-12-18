@@ -25,8 +25,16 @@ If the teaching text cannot support a ninth distinct point, say what is missing 
 
 Define only symbols that appear in that equation text."""
 
-_QUESTION_HEADING = re.compile(
-    r"^\s*(?:\d{1,2}\.\d{1,2}\s+)?(arrange|calculate|can you|consider|consult|define|depict|explain how|find|given the|how|predict|suggest|what|which|why|write)\b",
+# A teaching sentence often starts with "what", "how", "why", or "define".
+# Only a numbered exercise, or a heading that is itself a question, is rejected.
+_EXERCISE_NUMBER = re.compile(r"^\s*(?:(?:question|q)\.?\s*)?\d{1,2}(?:\.\d{1,2})+\s+", re.I)
+_QUESTION_OPENER = re.compile(
+    r"^(?:"
+    r"what(?:\s+(?:is|are|does|do|happens))?|"
+    r"how(?:\s+(?:does|do|can|is|are))?|"
+    r"why(?:\s+(?:does|do|is|are|can))?|"
+    r"which|define|calculate|find|arrange|can you|consider|consult|depict|explain how|given the|predict|suggest|write"
+    r")\b",
     re.I,
 )
 
@@ -53,8 +61,8 @@ def generate(topic: TopicOutline, analysis: ChapterAnalysis, guidance: str = "",
     lesson.topic_id = topic.id
     lesson.title = topic.title
     lesson.generation_mode = "openai"
-    errors = _shape_errors(lesson) if strict else _flexible_errors(lesson)
-    if errors:
+    errors = _remaining(lesson, strict)
+    if _structural(errors):
         lesson = complete(
             "lesson-content-correction",
             LessonContent,
@@ -65,10 +73,22 @@ def generate(topic: TopicOutline, analysis: ChapterAnalysis, guidance: str = "",
         lesson.topic_id = topic.id
         lesson.title = topic.title
         lesson.generation_mode = "openai"
-        errors = _shape_errors(lesson) if strict else _flexible_errors(lesson)
+        errors = _remaining(lesson, strict)
     if errors:
         raise RuntimeError(f"OpenAI lesson content for {topic.title} is still invalid: {'; '.join(errors)}")
     return lesson
+
+
+def _remaining(lesson: LessonContent, strict: bool) -> list[str]:
+    errors = _shape_errors(lesson) if strict else _flexible_errors(lesson)
+    if errors and not _structural(errors):
+        _retitle_exercises(lesson)
+        errors = _shape_errors(lesson) if strict else _flexible_errors(lesson)
+    return errors
+
+
+def _structural(errors: list[str]) -> list[str]:
+    return [error for error in errors if "exercise question" not in error]
 
 
 def save_lesson(lesson: LessonContent, path: Path) -> None:
@@ -106,11 +126,11 @@ def _shape_errors(lesson: LessonContent) -> list[str]:
             heading = substep.heading.strip()
             if len(heading) < 3:
                 errors.append(f"{substep.id} has no heading")
-            if _QUESTION_HEADING.match(heading) or _QUESTION_HEADING.match(substep.description.strip()):
+            if _looks_like_exercise(heading):
                 errors.append(f"{substep.id} uses an exercise question as teaching content")
             if len(substep.description.strip()) < 40:
                 errors.append(f"{substep.id} explanation is too short")
-        if _QUESTION_HEADING.match(step.title.strip()):
+        if _looks_like_exercise(step.title):
             errors.append(f"main step '{step.title}' is an exercise question")
     if found != expected:
         errors.append(f"substep ids must be {expected}")
@@ -130,7 +150,7 @@ def _flexible_errors(lesson: LessonContent) -> list[str]:
         total += count
         if count < 2 or count > 4:
             errors.append(f"{step.title} has {count} substeps")
-        if _QUESTION_HEADING.match(step.title.strip()):
+        if _looks_like_exercise(step.title):
             errors.append(f"main step '{step.title}' is an exercise question")
         for sub_index, substep in enumerate(step.substeps, start=1):
             ident = f"{index}.{sub_index}"
@@ -140,7 +160,7 @@ def _flexible_errors(lesson: LessonContent) -> list[str]:
                 errors.append(f"{substep.id} should be {ident}")
             if len(heading) < 3:
                 errors.append(f"{ident} has no heading")
-            if _QUESTION_HEADING.match(heading) or _QUESTION_HEADING.match(substep.description.strip()):
+            if _looks_like_exercise(heading):
                 errors.append(f"{ident} uses an exercise question as teaching content")
             if len(substep.description.strip()) < 40:
                 errors.append(f"{ident} explanation is too short")
@@ -149,3 +169,34 @@ def _flexible_errors(lesson: LessonContent) -> list[str]:
     if not lesson.equation_text.strip():
         errors.append("equation_text is empty")
     return errors
+
+
+def _looks_like_exercise(text: str) -> bool:
+    value = " ".join(text.split())
+    if not value:
+        return False
+    numbered = _EXERCISE_NUMBER.match(value)
+    if numbered:
+        rest = value[numbered.end() :]
+        return rest.endswith("?") or bool(_QUESTION_OPENER.match(rest))
+    return value.endswith("?") and len(value) <= 140
+
+
+def _retitle_exercises(lesson: LessonContent) -> None:
+    for step in lesson.steps:
+        if _looks_like_exercise(step.title):
+            step.title = _concept_title(step.title, step.section_description)
+        for substep in step.substeps:
+            if _looks_like_exercise(substep.heading):
+                substep.heading = _concept_title(substep.heading, substep.description)
+
+
+def _concept_title(text: str, fallback: str) -> str:
+    value = _EXERCISE_NUMBER.sub("", " ".join(text.split())).rstrip("?").strip()
+    value = _QUESTION_OPENER.sub("", value).strip(" .:-")
+    if len(value) < 3:
+        sentence = _QUESTION_OPENER.sub("", fallback.strip().split(".")[0]).strip(" .:-?")
+        value = sentence
+    if len(value) < 3:
+        value = "Teaching idea"
+    return value[:80]
