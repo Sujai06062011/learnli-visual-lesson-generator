@@ -72,8 +72,12 @@ def sync_job(job_id: str, request: Request | None = None) -> None:
     chapter_id = str(chapter["id"])
     rows: list[dict[str, Any]] = []
     keys: list[str] = []
+    used_keys: set[str] = set()
     for position, topic in enumerate(analysis.topics):
         topic_key = slug(topic.id)
+        if topic_key in used_keys:
+            topic_key = f"{topic_key[:50]}-{position + 1}".strip("-")
+        used_keys.add(topic_key)
         keys.append(topic_key)
         lesson = workspace / "html" / topic.id / "lesson.html"
         lesson_object = None
@@ -99,8 +103,14 @@ def sync_job(job_id: str, request: Request | None = None) -> None:
             row["lesson_path"] = lesson_object
             row["zip_path"] = zip_object
         rows.append(row)
-    if rows:
-        _upsert(call, "topics", "chapter_id,topic_key", rows)
+    # A topic that has a lesson carries extra fields. Supabase rejects one request
+    # whose rows do not all have the same fields, which happens when only one topic was generated.
+    ready = [row for row in rows if "lesson_path" in row]
+    waiting = [row for row in rows if "lesson_path" not in row]
+    if ready:
+        _upsert(call, "topics", "chapter_id,topic_key", ready)
+    if waiting:
+        _upsert(call, "topics", "chapter_id,topic_key", waiting)
     quoted = ",".join(keys)
     if quoted:
         _request(
@@ -486,7 +496,8 @@ def _request(
 def _http(method: str, url: str, *, headers: dict[str, str], json_body: Any = None, content: bytes | None = None, raw: bool = False) -> Any:
     response = httpx.request(method, url, headers=headers, json=json_body, content=content, timeout=60)
     if response.status_code >= 400:
-        raise RuntimeError(f"Supabase returned {response.status_code} for {method} {url.split('?')[0]}.")
+        detail = " ".join(response.text.split())[:300]
+        raise RuntimeError(f"Supabase returned {response.status_code} for {method} {url.split('?')[0]}. {detail}")
     if raw:
         return response.content
     if not response.content:

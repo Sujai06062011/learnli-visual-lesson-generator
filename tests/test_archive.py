@@ -149,3 +149,73 @@ def test_sync_uploads_the_chapter_and_a_finished_lesson(monkeypatch, tmp_path: P
     assert "/rest/v1/boards?on_conflict=board_key" in joined
     assert "/rest/v1/chapters?on_conflict=subject_id,chapter_key" in joined
     assert json.loads((workspace / "analysis" / "chapter_analysis.json").read_text(encoding="utf-8"))["chapter_title"] == "Electrochemistry"
+
+
+def test_topics_with_and_without_a_lesson_are_saved_separately(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("TEMP_WORK_DIR", str(tmp_path))
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-key")
+    previous = repository._connection
+    repository._connection = None
+    workspace = tmp_path / "job_abcdef0123456789"
+    (workspace / "analysis").mkdir(parents=True)
+    (workspace / "html" / "circuit").mkdir(parents=True)
+    (workspace / "html" / "circuit" / "lesson.html").write_text("<html></html>", encoding="utf-8")
+    analysis = ChapterAnalysis(
+        chapter_title="Electricity",
+        chapter_number=0,
+        grade="10",
+        subject="Science",
+        topics=[
+            TopicOutline(id="circuit", title="11.3 Circuit Diagram"),
+            TopicOutline(id="ohms-law", title="11.4 Ohm's Law"),
+        ],
+    )
+    (workspace / "analysis" / "chapter_analysis.json").write_text(analysis.model_dump_json(), encoding="utf-8")
+    repository.create_job(
+        {
+            "id": "job_abcdef0123456789",
+            "grade": "10",
+            "subject": "Science",
+            "chapter_name": "Electricity",
+            "detected_chapter_name": "Electricity",
+            "chapter_number": 0,
+            "filename": "jesc111.pdf",
+            "size_bytes": 8,
+            "page_count": 24,
+            "status": "ready",
+            "created_at": repository.utc_now(),
+            "workspace": str(workspace),
+            "generation_mode": "openai",
+            "warnings_json": "[]",
+        }
+    )
+    topic_posts: list[list[dict]] = []
+
+    def fake(method, url, **kwargs):
+        if method == "POST" and "/rest/v1/boards" in url:
+            return [{"id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"}]
+        if method == "POST" and "/rest/v1/grades" in url:
+            return [{"id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"}]
+        if method == "POST" and "/rest/v1/subjects" in url:
+            return [{"id": "cccccccc-cccc-cccc-cccc-cccccccccccc"}]
+        if method == "POST" and "/rest/v1/chapters" in url:
+            return [{"id": "11111111-1111-1111-1111-111111111111"}]
+        if method == "POST" and "/rest/v1/topics" in url:
+            topic_posts.append(kwargs["json_body"])
+            return []
+        if kwargs.get("raw"):
+            return b"zip"
+        return []
+
+    try:
+        archive.sync_job("job_abcdef0123456789", request=fake)
+    finally:
+        repository._connection = previous
+    assert len(topic_posts) == 2
+    ready = next(batch for batch in topic_posts if "lesson_path" in batch[0])
+    waiting = next(batch for batch in topic_posts if "lesson_path" not in batch[0])
+    assert ready[0]["topic_key"] == "circuit"
+    assert ready[0]["lesson_path"].endswith("/topics/circuit/lesson.html")
+    assert waiting[0]["topic_key"] == "ohms-law"
+    assert "lesson_path" not in waiting[0]
